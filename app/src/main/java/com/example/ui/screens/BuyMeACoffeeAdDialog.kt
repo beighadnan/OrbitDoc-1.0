@@ -92,7 +92,7 @@ fun BuyMeACoffeeAdDialog(
                 }
 
                 Text(
-                    text = "AADNAN NAZIR BEIGH · PayPal",
+                    text = "ADNAN",
                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
                     color = Color(0xFF94A3B8)
                 )
