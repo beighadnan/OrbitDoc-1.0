@@ -46,18 +46,6 @@
 
 ---
 
-## 📸 Screenshots & UI Previews
-
-| App Logo & Branding | Scanner Interface | Support QR Overlay |
-| :---: | :---: | :---: |
-| <img src="public/assets/aistudio/1798538978190_ec1a1723.png" width="200" alt="Logo"> | <img src="public/assets/aistudio/IMG-20261229-WA0006_bf49374a.jpg" width="200" alt="Scanner"> | <img src="public/assets/aistudio/Screenshot_2026-12-29-22-21-26-972_com.paypal.android.p2pmobile_9e366151.jpg" width="200" alt="Support QR"> |
-
-| Pro Document Editor | Multi-Page PDF Maker | Document Details |
-| :---: | :---: | :---: |
-| <img src="public/assets/aistudio/IMG-20261229-WA0007_2de73f00.jpg" width="200" alt="Editor"> | <img src="public/assets/aistudio/Screenshot_2026-12-29-21-47-57-810_com.intsig.camscanner_7b54b94c.jpg" width="200" alt="PDF Maker"> | <img src="public/assets/aistudio/IMG-20261229-WA0005_6fe36469.jpg" width="200" alt="Details"> |
-
----
-
 ## 🛠️ Architecture & Tech Stack
 
 - **UI Framework**: Jetpack Compose with Material Design 3 (M3) and dynamic color styling.
