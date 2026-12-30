@@ -1,0 +1,21 @@
+<resources>
+    <string name="app_name">OrbitScan</string>
+    <string name="app_tagline">Private Document Scanner, Sharpener &amp; Exact-KB Studio</string>
+    <string name="search_placeholder">Search documents</string>
+    <string name="recent_docs_title">Recent Docs</string>
+    <string name="all_docs_title">All Documents</string>
+    <string name="tools_title">Tools &amp; Studio</string>
+    <string name="profile_title">Settings</string>
+    <string name="shortcut_smart_scan">Smart Scan</string>
+    <string name="shortcut_pdf_tools">PDF Tools</string>
+    <string name="shortcut_import_pic">Import Photo</string>
+    <string name="shortcut_size_changer">MB ↔ KB</string>
+    <string name="shortcut_id_card">ID Card</string>
+    <string name="shortcut_id_photo">ID Photo</string>
+    <string name="shortcut_to_text">To Text</string>
+    <string name="shortcut_to_office">To Office</string>
+    <string name="camera_permission_title">Camera access needed</string>
+    <string name="camera_permission_body">Grant camera permission to scan pages, ID cards, and passport photos directly. You can also import photos from your gallery without camera access.</string>
+    <string name="grant_permission">Allow Camera</string>
+    <string name="import_from_gallery">Import from Gallery</string>
+</resources>

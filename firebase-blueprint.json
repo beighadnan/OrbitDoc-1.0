@@ -1,0 +1,194 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Per-user cloud preferences and sync summary for OrbitScan. Strictly private to the owner UID.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name (1..80 chars)."
+        },
+        "autoSharpenOnCapture": {
+          "type": "boolean",
+          "description": "Default optical sharpen preference on capture."
+        },
+        "defaultTargetKb": {
+          "type": "integer",
+          "description": "Preferred KB compression target (10..5000)."
+        },
+        "useDarkTheme": {
+          "type": "boolean",
+          "description": "Preferred dark mode toggle."
+        },
+        "workerUrl": {
+          "type": "string",
+          "description": "Optional HTTPS Cloudflare Worker URL for remote deblurring (0..300 chars)."
+        },
+        "syncedDocCount": {
+          "type": "integer",
+          "description": "Cached count of synced document metadata records (>= 0)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "autoSharpenOnCapture",
+        "defaultTargetKb",
+        "useDarkTheme",
+        "workerUrl",
+        "syncedDocCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SyncedDocument": {
+      "title": "SyncedDocument",
+      "description": "Lightweight document metadata and OCR text backup synced under /users/{userId}/documents/{docId}. Images stay local on-device to respect the 1 MB limit and keep scale costs low.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "title": {
+          "type": "string",
+          "description": "Document title (1..160 chars)."
+        },
+        "dateLabel": {
+          "type": "string",
+          "description": "Formatted date label (0..64 chars)."
+        },
+        "pageCount": {
+          "type": "integer",
+          "description": "Number of pages in the scan (1..500)."
+        },
+        "sharpnessScore": {
+          "type": "integer",
+          "description": "Sharpness quality score (0..100)."
+        },
+        "filterName": {
+          "type": "string",
+          "description": "Applied scan enhancement filter name (1..40 chars)."
+        },
+        "totalBytes": {
+          "type": "integer",
+          "description": "Total local byte size of the document pages (>= 0)."
+        },
+        "extractedText": {
+          "type": "string",
+          "description": "Optional offline ML Kit OCR extracted text (0..20000 chars)."
+        },
+        "folderTag": {
+          "type": "string",
+          "description": "Optional category/folder tag (0..40 chars)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "dateLabel",
+        "pageCount",
+        "sharpnessScore",
+        "filterName",
+        "totalBytes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudRecipe": {
+      "title": "CloudRecipe",
+      "description": "Reusable batch processing recipe synced across a user's devices.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "name": {
+          "type": "string",
+          "description": "Recipe name (1..80 chars)."
+        },
+        "removeShadow": {
+          "type": "boolean",
+          "description": "Whether shadow & glare removal runs."
+        },
+        "inkBoost": {
+          "type": "boolean",
+          "description": "Whether color-preserving ink boost runs."
+        },
+        "watermarkText": {
+          "type": "string",
+          "description": "Optional purpose watermark text (0..80 chars)."
+        },
+        "maxTotalMb": {
+          "type": "number",
+          "description": "Target maximum total PDF size in MB (0.1..50.0)."
+        },
+        "targetDpi": {
+          "type": "integer",
+          "description": "Output DPI metadata (72..600)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "name",
+        "removeShadow",
+        "inkBoost",
+        "watermarkText",
+        "maxTotalMb",
+        "targetDpi",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user sync profile and preferences scoped by UID."
+    },
+    "/users/{userId}/documents/{docId}": {
+      "schema": { "$ref": "#/entities/SyncedDocument" },
+      "description": "User-isolated document metadata and OCR backup records."
+    },
+    "/users/{userId}/recipes/{recipeId}": {
+      "schema": { "$ref": "#/entities/CloudRecipe" },
+      "description": "User-isolated saved batch processing recipes."
+    }
+  }
+}

@@ -1,0 +1,174 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Hardened Global Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // --- Validation Blueprints (Anti-Update-Gap) ---
+    function isValidUserProfile(data, ownerUid) {
+      return data.userId is string && data.userId == ownerUid &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.autoSharpenOnCapture is bool &&
+             data.defaultTargetKb is int && data.defaultTargetKb >= 10 && data.defaultTargetKb <= 5000 &&
+             data.useDarkTheme is bool &&
+             data.workerUrl is string && data.workerUrl.size() <= 300 &&
+             (data.workerUrl.size() == 0 || data.workerUrl.matches('^https://.*')) &&
+             data.syncedDocCount is int && data.syncedDocCount >= 0 && data.syncedDocCount <= 100000 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSyncedDocument(data, ownerUid) {
+      return data.userId is string && data.userId == ownerUid &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+             data.dateLabel is string && data.dateLabel.size() <= 64 &&
+             data.pageCount is int && data.pageCount >= 1 && data.pageCount <= 500 &&
+             data.sharpnessScore is int && data.sharpnessScore >= 0 && data.sharpnessScore <= 100 &&
+             data.filterName is string && data.filterName.size() >= 1 && data.filterName.size() <= 40 &&
+             data.totalBytes is int && data.totalBytes >= 0 && data.totalBytes <= 2000000000 &&
+             (!('extractedText' in data) || data.extractedText == null || (data.extractedText is string && data.extractedText.size() <= 20000)) &&
+             (!('folderTag' in data) || data.folderTag == null || (data.folderTag is string && data.folderTag.size() <= 40)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCloudRecipe(data, ownerUid) {
+      return data.userId is string && data.userId == ownerUid &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.removeShadow is bool &&
+             data.inkBoost is bool &&
+             data.watermarkText is string && data.watermarkText.size() <= 80 &&
+             data.maxTotalMb is number && data.maxTotalMb >= 0.1 && data.maxTotalMb <= 50.0 &&
+             data.targetDpi is int && data.targetDpi >= 72 && data.targetDpi <= 600 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // --- Collection Rules (Sharded Per-User Isolation, Zero Cross-Doc get() Reads) ---
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'autoSharpenOnCapture',
+                         'defaultTargetKb', 'useDarkTheme', 'workerUrl',
+                         'syncedDocCount', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'autoSharpenOnCapture',
+                         'defaultTargetKb', 'useDarkTheme', 'workerUrl',
+                         'syncedDocCount', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'autoSharpenOnCapture', 'defaultTargetKb',
+                         'useDarkTheme', 'workerUrl', 'syncedDocCount', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // Synced Document Metadata & OCR Text Subcollection
+      match /documents/{docId} {
+        allow get: if isOwner(userId) && isValidId(docId);
+        // Path-wildcard isolation keeps list O(1) rule cost (zero get() amplification)
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(docId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'title', 'dateLabel', 'pageCount',
+                           'sharpnessScore', 'filterName', 'totalBytes',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'title', 'dateLabel', 'pageCount',
+                           'sharpnessScore', 'filterName', 'totalBytes',
+                           'extractedText', 'folderTag', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidSyncedDocument(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(docId) &&
+                         isValidSyncedDocument(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'dateLabel', 'pageCount', 'sharpnessScore',
+                           'filterName', 'totalBytes', 'extractedText',
+                           'folderTag', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(docId);
+      }
+
+      // Synced Batch Action Recipes Subcollection
+      match /recipes/{recipeId} {
+        allow get: if isOwner(userId) && isValidId(recipeId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(recipeId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'name', 'removeShadow', 'inkBoost',
+                           'watermarkText', 'maxTotalMb', 'targetDpi',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'name', 'removeShadow', 'inkBoost',
+                           'watermarkText', 'maxTotalMb', 'targetDpi',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidCloudRecipe(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(recipeId) &&
+                         isValidCloudRecipe(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'name', 'removeShadow', 'inkBoost', 'watermarkText',
+                           'maxTotalMb', 'targetDpi', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(recipeId);
+      }
+    }
+  }
+}

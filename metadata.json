@@ -1,0 +1,6 @@
+{
+  "name": "OrbitScan",
+  "description": "Private Document Scanner, Sharpener & Exact-KB Studio — 300 DPI exam and ID presets, signature extraction, redaction, offline OCR, PDF maker, and AES-256 vault.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
