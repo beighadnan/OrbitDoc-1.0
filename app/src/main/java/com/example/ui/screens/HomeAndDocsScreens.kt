@@ -253,6 +253,44 @@ fun HomeScreen(
             }
         }
 
+        // 3 Featured Top Folders (Edit PDF / Sign, Convert File, Media Compressor)
+        item {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
+            ) {
+                TopDashboardFolder(
+                    title = "Edit & Sign PDF",
+                    subtitle = "Draw & Stamp",
+                    icon = Icons.Outlined.Description,
+                    color = CoralPdf,
+                    bg = CoralPdfBg,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onOpenTools(ToolsSubTab.OFFICE) }
+                )
+                TopDashboardFolder(
+                    title = "Convert File",
+                    subtitle = "Word, Excel, PPT",
+                    icon = Icons.Outlined.TableChart,
+                    color = RoyalBlue,
+                    bg = RoyalBlueBg,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onOpenTools(ToolsSubTab.OFFICE) }
+                )
+                TopDashboardFolder(
+                    title = "Media Comp",
+                    subtitle = "Video & PDF KB/MB",
+                    icon = Icons.Outlined.Compress,
+                    color = TealPrimary,
+                    bg = TealContainer,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onOpenTools(ToolsSubTab.MEDIA_COMPRESSOR) }
+                )
+            }
+        }
+
         // 2x4 Circular Tool Shortcuts Grid (CamScanner style)
         item {
             Column(
@@ -763,3 +801,52 @@ private fun DetailChip(
         }
     }
 }
+
+@Composable
+private fun TopDashboardFolder(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    color: Color,
+    bg: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Surface(
+        color = bg,
+        shape = RoundedCornerShape(16.dp),
+        modifier = modifier
+            .border(1.dp, color.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Surface(
+                color = color,
+                shape = CircleShape,
+                modifier = Modifier.size(36.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                }
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+

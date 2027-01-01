@@ -1,0 +1,2095 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DocuCraft Studio — Office Suite & PDF Signature Workbench</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
+            serif: ['Georgia', 'Times New Roman', 'serif'],
+            script1: ['"Brush Script MT"', '"Segoe Script"', 'cursive'],
+            script2: ['"Lucida Handwriting"', '"Apple Chancery"', 'cursive'],
+            script3: ['"Snell Roundhand"', '"Zapfino"', 'cursive'],
+            script4: ['Georgia', 'Palatino', 'serif']
+          },
+          colors: {
+            wps: {
+              red: '#E23C39',
+              redHover: '#C9302C',
+              bg: '#F5F7FA',
+              darkBg: '#0F172A',
+              darkCard: '#1E293B',
+              darkBorder: '#334155'
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <!-- Core PDF & Archive Libraries -->
+  <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+    html, body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .sig-canvas { touch-action: none; }
+    .annotation-el { touch-action: none; user-select: none; }
+    .annotation-el.selected { outline: 2px solid #E23C39; outline-offset: 2px; }
+    .resize-handle {
+      position: absolute; right: -6px; bottom: -6px;
+      width: 12px; height: 12px; background: #E23C39;
+      border: 2px solid #fff; border-radius: 9999px;
+      cursor: nwse-resize; z-index: 20;
+    }
+    .drop-active { border-color: #E23C39 !important; background-color: rgba(226, 60, 57, 0.06) !important; }
+    /* Progress bar shimmer */
+    @keyframes progressIndeterminate {
+      0% { transform: translateX(-100%); }
+      100% { transform: translateX(300%); }
+    }
+    .progress-bar-indeterminate { animation: progressIndeterminate 1.2s ease-in-out infinite; }
+    .checker-bg {
+      background-image: linear-gradient(45deg, #e5e7eb 25%, transparent 25%),
+                        linear-gradient(-45deg, #e5e7eb 25%, transparent 25%),
+                        linear-gradient(45deg, transparent 75%, #e5e7eb 75%),
+                        linear-gradient(-45deg, transparent 75%, #e5e7eb 75%);
+      background-size: 16px 16px;
+      background-position: 0 0, 0 8px, 8px -8px, -8px 0px;
+    }
+    .dark .checker-bg {
+      background-image: linear-gradient(45deg, #334155 25%, transparent 25%),
+                        linear-gradient(-45deg, #334155 25%, transparent 25%),
+                        linear-gradient(45deg, transparent 75%, #334155 75%),
+                        linear-gradient(-45deg, transparent 75%, #334155 75%);
+    }
+  </style>
+</head>
+<body class="bg-[#F5F7FA] dark:bg-slate-950 text-slate-800 dark:text-slate-100 min-h-screen flex flex-col overflow-x-hidden transition-colors duration-200">
+
+  <!-- Top Progress Overlay -->
+  <div id="progressBar" class="fixed top-0 left-0 right-0 z-[100] hidden">
+    <div class="h-1 bg-slate-200 dark:bg-slate-800 overflow-hidden">
+      <div class="h-full w-1/3 bg-[#E23C39] progress-bar-indeterminate"></div>
+    </div>
+    <div class="flex justify-center mt-2">
+      <div id="progressLabel" class="px-4 py-1.5 rounded-full bg-slate-900/90 text-white text-xs font-medium shadow-lg backdrop-blur">
+        Processing...
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-[90] flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Global Hidden File Inputs -->
+  <input id="globalFileInput" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp" multiple class="hidden" />
+  <input id="mergeFileInput" type="file" accept=".pdf" multiple class="hidden" />
+  <input id="imgToPdfInput" type="file" accept=".png,.jpg,.jpeg,.webp" multiple class="hidden" />
+  <input id="longImgFileInput" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp" multiple class="hidden" />
+  <input id="sigUploadInput" type="file" accept=".png,.jpg,.jpeg,.webp" class="hidden" />
+
+  <!-- Top Navigation Header -->
+  <header class="sticky top-0 z-40 h-14 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-3 sm:px-5 flex items-center justify-between gap-3 shadow-sm">
+    <!-- Left: Brand -->
+    <div class="flex items-center gap-3 min-w-0">
+      <button onclick="switchView('dashboard')" class="flex items-center gap-2.5 group focus:outline-none">
+        <div class="w-8 h-8 rounded-lg bg-[#E23C39] text-white flex items-center justify-center shadow-sm group-hover:scale-105 transition-transform">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 14l2 2 4-4" />
+          </svg>
+        </div>
+        <div class="hidden sm:block text-left">
+          <div class="text-sm font-bold tracking-tight leading-none text-slate-900 dark:text-white">DocuCraft Studio</div>
+          <div class="text-[10px] font-medium text-slate-500 dark:text-slate-400">PDF &amp; Office Workbench</div>
+        </div>
+      </button>
+
+      <!-- Active Document Pill -->
+      <div id="activeDocPill" class="hidden md:flex items-center gap-2 px-3 py-1 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 max-w-[260px]">
+        <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
+        <span id="activeDocName" class="text-xs font-medium truncate text-slate-700 dark:text-slate-200">Loading...</span>
+        <span id="activeDocPages" class="text-[10px] px-1.5 py-0.5 rounded bg-white dark:bg-slate-700 text-slate-500 dark:text-slate-300 shrink-0">0p</span>
+      </div>
+    </div>
+
+    <!-- Center: Main View Switcher -->
+    <nav class="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl overflow-x-auto no-scrollbar">
+      <button data-nav="dashboard" onclick="switchView('dashboard')" class="nav-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap">Dashboard</button>
+      <button data-nav="studio" onclick="switchView('studio')" class="nav-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap">Fill &amp; Sign</button>
+      <button data-nav="tools" onclick="switchView('tools')" class="nav-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap">PDF Tools</button>
+      <button data-nav="templates" onclick="switchView('templates')" class="nav-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap">Templates</button>
+    </nav>
+
+    <!-- Right: Actions -->
+    <div class="flex items-center gap-2 shrink-0">
+      <button onclick="document.getElementById('globalFileInput').click()" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 transition">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+        Import
+      </button>
+      <button id="themeToggle" onclick="toggleTheme()" title="Toggle Light/Dark Mode" class="p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 transition">
+        <svg id="themeIconSun" class="w-4 h-4 hidden dark:block text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M4.22 4.22l1.42 1.42m12.72 12.72l1.42 1.42M1 12h2m18 0h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+        <svg id="themeIconMoon" class="w-4 h-4 block dark:hidden text-slate-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 flex flex-col">
+
+    <!-- ==================== VIEW 1: DASHBOARD ==================== -->
+    <section id="view-dashboard" class="view-section max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-8">
+      <!-- Greeting & Search -->
+      <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div>
+          <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">Welcome to DocuCraft Studio</h1>
+          <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">100% client-side PDF Fill &amp; Sign, stitching, merging, watermarking, and conversion suite.</p>
+        </div>
+        <div class="relative w-full md:w-80">
+          <svg class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path stroke-linecap="round" d="M21 21l-4.35-4.35"/></svg>
+          <input id="dashboardSearch" type="text" placeholder="Search tools or documents..." oninput="filterDashboard(this.value)" class="w-full pl-9 pr-4 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-[#E23C39]/30 focus:border-[#E23C39]" />
+        </div>
+      </div>
+
+      <!-- Drag & Drop Universal Import Zone -->
+      <div id="universalDropZone" onclick="document.getElementById('globalFileInput').click()" class="cursor-pointer rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900/70 p-6 sm:p-8 flex flex-col sm:flex-row items-center justify-between gap-4 hover:border-[#E23C39] transition-all">
+        <div class="flex items-center gap-4">
+          <div class="w-12 h-12 rounded-2xl bg-red-50 dark:bg-red-950/40 text-[#E23C39] flex items-center justify-center shrink-0">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>
+          </div>
+          <div>
+            <div class="text-sm font-semibold text-slate-900 dark:text-white">Drop PDF or Images here to get started</div>
+            <div class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Supports .pdf, .png, .jpg, .jpeg, .webp — files never leave your browser.</div>
+          </div>
+        </div>
+        <button type="button" class="px-4 py-2 rounded-xl bg-[#E23C39] hover:bg-[#C9302C] text-white text-xs font-semibold shadow-sm transition shrink-0">
+          Browse Local Files
+        </button>
+      </div>
+
+      <!-- 8 Quick-Access Shortcut Cards -->
+      <div>
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-sm font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Quick Tools</h2>
+          <span class="text-xs text-slate-400">8 integrated workflows</span>
+        </div>
+        <div id="shortcutsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <!-- Populated dynamically by JS -->
+        </div>
+      </div>
+
+      <!-- Recent / Session Documents Table -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm">
+        <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+          <h2 class="text-sm font-bold text-slate-900 dark:text-white">Session Documents</h2>
+          <span id="recentCountBadge" class="text-xs font-medium text-slate-500 dark:text-slate-400">1 document</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-100 dark:border-slate-800">
+                <th class="px-5 py-3 font-semibold">Document</th>
+                <th class="px-4 py-3 font-semibold">Type</th>
+                <th class="px-4 py-3 font-semibold">Pages</th>
+                <th class="px-4 py-3 font-semibold">Size</th>
+                <th class="px-4 py-3 font-semibold">Modified</th>
+                <th class="px-5 py-3 font-semibold text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="recentDocsTbody" class="divide-y divide-slate-100 dark:divide-slate-800 text-sm"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 2: FILL & SIGN STUDIO ==================== -->
+    <section id="view-studio" class="view-section hidden flex-1 flex flex-col h-[calc(100vh-3.5rem)] overflow-hidden">
+      <!-- Top Tool Ribbon -->
+      <div class="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-3 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <!-- Placement Tools -->
+        <div class="flex items-center gap-1 flex-wrap">
+          <button onclick="setTool('select')" data-tool="select" class="tool-btn flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-transparent hover:bg-slate-100 dark:hover:bg-slate-800 transition" title="Select & Move (Esc)">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 3l7.07 16.97 2.51-7.39 7.39-2.51L3 3z"/></svg>
+            <span class="hidden sm:inline">Select</span>
+          </button>
+
+          <div class="h-5 w-px bg-slate-200 dark:bg-slate-700 mx-1"></div>
+
+          <!-- Signature Dropdown Trigger -->
+          <div class="relative">
+            <button onclick="toggleSigPicker(event)" data-tool="signature" class="tool-btn flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-transparent hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+              <svg class="w-4 h-4 text-[#E23C39]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+              <span>Signature</span>
+              <svg class="w-3 h-3 opacity-60" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M19 9l-7 7-7-7"/></svg>
+            </button>
+            <div id="sigPickerMenu" class="hidden absolute left-0 top-full mt-1.5 w-64 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-xl p-2 z-50">
+              <div class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 px-2 py-1">Saved Signatures</div>
+              <div id="sigPickerList" class="max-h-48 overflow-y-auto space-y-1 my-1"></div>
+              <button onclick="openSigModal()" class="w-full mt-1 px-3 py-2 rounded-lg bg-[#E23C39] hover:bg-[#C9302C] text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition">
+                + Draw / Create New Signature
+              </button>
+            </div>
+          </div>
+
+          <button onclick="setTool('date')" data-tool="date" class="tool-btn flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-transparent hover:bg-slate-100 dark:hover:bg-slate-800 transition" title="Insert Date Stamp">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+            <span class="hidden sm:inline">Date</span>
+          </button>
+
+          <select id="dateFormatSelect" onchange="AppState.dateFormat = this.value" class="text-[11px] rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-1.5 py-1 focus:outline-none">
+            <option value="YYYY-MM-DD">YYYY-MM-DD</option>
+            <option value="DD/MM/YYYY">DD/MM/YYYY</option>
+            <option value="MMM D, YYYY">MMM D, YYYY</option>
+          </select>
+
+          <button onclick="setTool('check')" data-tool="check" class="tool-btn px-2.5 py-1.5 rounded-lg text-sm font-bold border border-transparent hover:bg-slate-100 dark:hover:bg-slate-800 transition" title="Checkmark (✓)">✓</button>
+          <button onclick="setTool('cross')" data-tool="cross" class="tool-btn px-2.5 py-1.5 rounded-lg text-sm font-bold border border-transparent hover:bg-slate-100 dark:hover:bg-slate-800 transition" title="Cross mark (✗)">✗</button>
+          <button onclick="setTool('dot')" data-tool="dot" class="tool-btn px-2.5 py-1.5 rounded-lg text-base font-bold border border-transparent hover:bg-slate-100 dark:hover:bg-slate-800 transition" title="Dot (•)">●</button>
+          <button onclick="setTool('text')" data-tool="text" class="tool-btn flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-transparent hover:bg-slate-100 dark:hover:bg-slate-800 transition" title="Text Box">
+            <span class="font-serif font-bold text-sm leading-none">T</span>
+            <span class="hidden sm:inline">Text</span>
+          </button>
+
+          <div class="h-5 w-px bg-slate-200 dark:bg-slate-700 mx-1"></div>
+
+          <!-- Shared Ink Color Swatches -->
+          <div class="flex items-center gap-1.5 px-1" title="Ink Color">
+            <button onclick="setInkColor('#111827')" data-ink="#111827" class="ink-swatch w-5 h-5 rounded-full bg-[#111827] ring-2 ring-offset-1 ring-[#E23C39] dark:ring-offset-slate-900" title="Black"></button>
+            <button onclick="setInkColor('#1D4ED8')" data-ink="#1D4ED8" class="ink-swatch w-5 h-5 rounded-full bg-[#1D4ED8]" title="Blue"></button>
+            <button onclick="setInkColor('#DC2626')" data-ink="#DC2626" class="ink-swatch w-5 h-5 rounded-full bg-[#DC2626]" title="Red"></button>
+            <button onclick="setInkColor('#4B5563')" data-ink="#4B5563" class="ink-swatch w-5 h-5 rounded-full bg-[#4B5563]" title="Gray"></button>
+          </div>
+        </div>
+
+        <!-- Right Controls: Undo/Redo, Zoom, Export -->
+        <div class="flex items-center gap-1.5">
+          <button onclick="undoAction()" title="Undo (Ctrl+Z)" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a5 5 0 015 5v2M3 10l4-4M3 10l4 4"/></svg>
+          </button>
+          <button onclick="redoAction()" title="Redo (Ctrl+Y)" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 10H11a5 5 0 00-5 5v2M21 10l-4-4M21 10l-4 4"/></svg>
+          </button>
+          <div class="h-5 w-px bg-slate-200 dark:bg-slate-700 mx-0.5"></div>
+          <button onclick="changeZoom(-0.15)" class="px-2 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold">−</button>
+          <span id="zoomLabel" class="text-xs font-semibold w-11 text-center">100%</span>
+          <button onclick="changeZoom(0.15)" class="px-2 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold">+</button>
+          <button onclick="fitWidthZoom()" class="hidden md:inline-block px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] font-medium hover:bg-slate-50 dark:hover:bg-slate-800">Fit</button>
+          <button onclick="exportSignedPdf()" class="ml-1 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#E23C39] hover:bg-[#C9302C] text-white text-xs font-semibold shadow-sm transition">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+            Export Signed PDF
+          </button>
+        </div>
+      </div>
+
+      <!-- Studio Body: Thumbnail Rail + Scrollable Page Viewer -->
+      <div class="flex-1 flex overflow-hidden">
+        <!-- Left Collapsible Thumbnail Rail -->
+        <aside id="thumbRail" class="hidden sm:flex flex-col w-36 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 shrink-0 overflow-y-auto p-2.5 gap-3">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-1">Pages</div>
+          <div id="thumbContainer" class="flex flex-col gap-3"></div>
+        </aside>
+
+        <!-- Main Canvas Scroll Area -->
+        <div id="studioScroller" class="flex-1 overflow-auto bg-[#E8ECF2] dark:bg-slate-950 p-4 sm:p-8 flex flex-col items-center gap-6" onclick="deselectOnBackdrop(event)">
+          <div id="pagesContainer" class="flex flex-col items-center gap-6 w-full"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 3: PDF TOOLS HUB ==================== -->
+    <section id="view-tools" class="view-section hidden max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-5">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 class="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white">Advanced PDF &amp; Office Tools</h1>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Long image stitching, merging, watermarking, extraction, and format conversion.</p>
+        </div>
+        <!-- Tool Tabs -->
+        <div class="flex flex-wrap gap-1 bg-white dark:bg-slate-900 p-1 rounded-xl border border-slate-200 dark:border-slate-800">
+          <button onclick="switchToolTab('longimg')" data-ttab="longimg" class="ttab-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition">Long Image</button>
+          <button onclick="switchToolTab('merge')" data-ttab="merge" class="ttab-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition">Merge &amp; Watermark</button>
+          <button onclick="switchToolTab('extract')" data-ttab="extract" class="ttab-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition">Extract Suite</button>
+          <button onclick="switchToolTab('convert')" data-ttab="convert" class="ttab-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition">Image→PDF &amp; Convert</button>
+        </div>
+      </div>
+
+      <!-- TAB 1: LONG IMAGE STITCHER -->
+      <div id="ttab-longimg" class="ttab-panel grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div class="lg:col-span-4 space-y-4">
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-4">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-bold">Stitch Settings</h3>
+              <button onclick="document.getElementById('longImgFileInput').click()" class="text-xs font-semibold text-[#E23C39] hover:underline">+ Add Files</button>
+            </div>
+            <button onclick="addActiveToLongImg()" class="w-full py-2 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 text-xs font-semibold hover:border-[#E23C39] transition">
+              + Use Current Active PDF
+            </button>
+            <div id="longImgQueueList" class="space-y-2 max-h-40 overflow-y-auto"></div>
+
+            <div class="grid grid-cols-2 gap-3 text-xs">
+              <label class="space-y-1">
+                <span class="text-slate-500">Resolution</span>
+                <select id="liScale" onchange="generateLongImagePreview()" class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-1.5">
+                  <option value="1">1x (Standard)</option>
+                  <option value="1.5" selected>1.5x (Crisp)</option>
+                  <option value="2">2x (High-Res)</option>
+                  <option value="3">3x (Ultra)</option>
+                </select>
+              </label>
+              <label class="space-y-1">
+                <span class="text-slate-500">Format</span>
+                <select id="liFormat" onchange="generateLongImagePreview()" class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-1.5">
+                  <option value="image/png">PNG</option>
+                  <option value="image/jpeg">JPEG</option>
+                  <option value="image/webp">WebP</option>
+                </select>
+              </label>
+              <label class="space-y-1">
+                <span class="text-slate-500">Page Gap (px)</span>
+                <input id="liGap" type="number" min="0" max="64" value="16" onchange="generateLongImagePreview()" class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-1.5" />
+              </label>
+              <label class="space-y-1">
+                <span class="text-slate-500">Padding (px)</span>
+                <input id="liPadding" type="number" min="0" max="64" value="16" onchange="generateLongImagePreview()" class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-1.5" />
+              </label>
+            </div>
+            <div class="flex items-center justify-between text-xs">
+              <label class="flex items-center gap-2 cursor-pointer">
+                <input id="liPageNums" type="checkbox" checked onchange="generateLongImagePreview()" class="accent-[#E23C39]" />
+                <span>Footer page numbers</span>
+              </label>
+              <label class="flex items-center gap-2">
+                <span class="text-slate-500">BG</span>
+                <input id="liBg" type="color" value="#F1F5F9" onchange="generateLongImagePreview()" class="w-6 h-6 rounded cursor-pointer border-0" />
+              </label>
+            </div>
+            <div id="liMeta" class="text-[11px] text-slate-500 bg-slate-50 dark:bg-slate-800 rounded-lg p-2.5">Ready to stitch.</div>
+            <button onclick="downloadLongImage()" class="w-full py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold shadow-sm transition">
+              Download Long Image
+            </button>
+          </div>
+        </div>
+        <div class="lg:col-span-8 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex flex-col items-center">
+          <div class="w-full flex items-center justify-between mb-3">
+            <span class="text-xs font-bold text-slate-500 uppercase">Live Stitched Preview</span>
+            <button onclick="generateLongImagePreview()" class="text-xs text-[#E23C39] font-semibold hover:underline">Refresh Preview</button>
+          </div>
+          <div class="w-full max-h-[600px] overflow-auto rounded-xl bg-slate-100 dark:bg-slate-950 p-4 flex justify-center">
+            <canvas id="longImageCanvas" class="max-w-full h-auto shadow-md rounded"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: MERGE & WATERMARK -->
+      <div id="ttab-merge" class="ttab-panel hidden grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <!-- Merge Panel -->
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <h3 class="text-sm font-bold">Merge PDFs</h3>
+              <p class="text-xs text-slate-500">Combine multiple PDFs with custom page ranges (e.g. 1-2, 4).</p>
+            </div>
+            <div class="flex gap-2">
+              <button onclick="addActiveToMerge()" class="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800">+ Active</button>
+              <button onclick="document.getElementById('mergeFileInput').click()" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700">+ Add PDF</button>
+            </div>
+          </div>
+          <div id="mergeQueueList" class="space-y-2 min-h-[140px] max-h-72 overflow-y-auto"></div>
+          <div class="flex gap-2 pt-2">
+            <button onclick="executeMerge(false)" class="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">Merge &amp; Open in Studio</button>
+            <button onclick="executeMerge(true)" class="flex-1 py-2.5 rounded-xl border border-emerald-600 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 text-xs font-semibold transition">Merge &amp; Download</button>
+          </div>
+        </div>
+
+        <!-- Watermark Studio Panel -->
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-4">
+          <h3 class="text-sm font-bold">Custom Watermark Stamp</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <label class="sm:col-span-2 space-y-1">
+              <span class="text-slate-500">Watermark Text</span>
+              <input id="wmText" type="text" value="CONFIDENTIAL" oninput="updateWatermarkPreview()" class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-1.5 font-semibold" />
+            </label>
+            <div class="sm:col-span-2 flex flex-wrap gap-1.5">
+              <button onclick="setWmPreset('CONFIDENTIAL')" class="px-2 py-1 rounded-md bg-slate-100 dark:bg-slate-800 text-[11px] font-medium hover:bg-slate-200">CONFIDENTIAL</button>
+              <button onclick="setWmPreset('DRAFT')" class="px-2 py-1 rounded-md bg-slate-100 dark:bg-slate-800 text-[11px] font-medium hover:bg-slate-200">DRAFT</button>
+              <button onclick="setWmPreset('COPY')" class="px-2 py-1 rounded-md bg-slate-100 dark:bg-slate-800 text-[11px] font-medium hover:bg-slate-200">COPY</button>
+              <button onclick="setWmPreset('APPROVED')" class="px-2 py-1 rounded-md bg-slate-100 dark:bg-slate-800 text-[11px] font-medium hover:bg-slate-200">APPROVED</button>
+              <button onclick="setWmPreset('INTERNAL ONLY')" class="px-2 py-1 rounded-md bg-slate-100 dark:bg-slate-800 text-[11px] font-medium hover:bg-slate-200">INTERNAL ONLY</button>
+            </div>
+            <label class="space-y-1">
+              <span class="text-slate-500">Font Size: <b id="wmSizeVal">48</b>pt</span>
+              <input id="wmSize" type="range" min="14" max="110" value="48" oninput="document.getElementById('wmSizeVal').textContent=this.value;updateWatermarkPreview()" class="w-full accent-[#E23C39]" />
+            </label>
+            <label class="space-y-1">
+              <span class="text-slate-500">Opacity: <b id="wmOpacityVal">25</b>%</span>
+              <input id="wmOpacity" type="range" min="5" max="100" value="25" oninput="document.getElementById('wmOpacityVal').textContent=this.value;updateWatermarkPreview()" class="w-full accent-[#E23C39]" />
+            </label>
+            <label class="space-y-1">
+              <span class="text-slate-500">Angle: <b id="wmAngleVal">-45</b>°</span>
+              <input id="wmAngle" type="range" min="-90" max="90" value="-45" oninput="document.getElementById('wmAngleVal').textContent=this.value;updateWatermarkPreview()" class="w-full accent-[#E23C39]" />
+            </label>
+            <label class="space-y-1">
+              <span class="text-slate-500">Layout Mode</span>
+              <select id="wmLayout" onchange="updateWatermarkPreview()" class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-1.5">
+                <option value="center">Single Centered</option>
+                <option value="tile">Tiled Diagonal Grid</option>
+                <option value="footer">Header / Footer Stamp</option>
+              </select>
+            </label>
+            <div class="sm:col-span-2 flex items-center gap-3">
+              <span class="text-slate-500">Color:</span>
+              <button onclick="document.getElementById('wmColor').value='#111827';updateWatermarkPreview()" class="w-5 h-5 rounded-full bg-[#111827]"></button>
+              <button onclick="document.getElementById('wmColor').value='#1D4ED8';updateWatermarkPreview()" class="w-5 h-5 rounded-full bg-[#1D4ED8]"></button>
+              <button onclick="document.getElementById('wmColor').value='#DC2626';updateWatermarkPreview()" class="w-5 h-5 rounded-full bg-[#DC2626]"></button>
+              <button onclick="document.getElementById('wmColor').value='#4B5563';updateWatermarkPreview()" class="w-5 h-5 rounded-full bg-[#4B5563]"></button>
+              <input id="wmColor" type="color" value="#DC2626" oninput="updateWatermarkPreview()" class="w-7 h-7 rounded cursor-pointer border-0" />
+            </div>
+          </div>
+
+          <!-- Live Watermark Preview Box -->
+          <div class="relative w-full h-36 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 overflow-hidden flex items-center justify-center">
+            <div class="text-[10px] text-slate-400 select-none text-center px-6 leading-relaxed">
+              Live Preview — Sample Document Page Content<br/>
+              The watermark overlay updates in real time as you adjust controls above.
+            </div>
+            <div id="wmPreviewOverlay" class="absolute inset-0 pointer-events-none flex items-center justify-center overflow-hidden"></div>
+          </div>
+
+          <div class="flex gap-2">
+            <button onclick="applyWatermark(false)" class="flex-1 py-2.5 rounded-xl bg-[#E23C39] hover:bg-[#C9302C] text-white text-xs font-semibold transition">Apply to Active Doc</button>
+            <button onclick="applyWatermark(true)" class="flex-1 py-2.5 rounded-xl border border-[#E23C39] text-[#E23C39] hover:bg-red-50 dark:hover:bg-red-950/30 text-xs font-semibold transition">Download Watermarked</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 3: EXTRACT SUITE (TEXT / IMAGES / PAGES) -->
+      <div id="ttab-extract" class="ttab-panel hidden space-y-4">
+        <div class="flex gap-2 border-b border-slate-200 dark:border-slate-800 pb-2">
+          <button onclick="switchExtractTab('text')" data-etab="text" class="etab-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-violet-600 text-white">Extract Text</button>
+          <button onclick="switchExtractTab('images')" data-etab="images" class="etab-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800">Extract Images</button>
+          <button onclick="switchExtractTab('pages')" data-etab="pages" class="etab-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800">Extract / Manage Pages</button>
+        </div>
+
+        <!-- Sub-tab: Extract Text -->
+        <div id="etab-text" class="etab-panel bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-3 text-xs">
+              <button onclick="runTextExtraction()" class="px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-700 text-white font-semibold">Extract from Active PDF</button>
+              <span id="extractTextStats" class="text-slate-500">0 words • 0 chars</span>
+            </div>
+            <div class="flex flex-wrap gap-1.5 text-xs">
+              <button onclick="copyExtractedText()" class="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 font-medium hover:bg-slate-50 dark:hover:bg-slate-800">Copy</button>
+              <button onclick="downloadExtractedText('txt')" class="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 font-medium hover:bg-slate-50 dark:hover:bg-slate-800">.TXT</button>
+              <button onclick="downloadExtractedText('md')" class="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 font-medium hover:bg-slate-50 dark:hover:bg-slate-800">.MD</button>
+              <button onclick="exportPdfToWord()" class="px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold">.DOC (Word)</button>
+            </div>
+          </div>
+          <textarea id="extractedTextArea" rows="12" placeholder="Click 'Extract from Active PDF' to extract structured text..." class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-3 text-xs font-mono leading-relaxed focus:outline-none focus:ring-2 focus:ring-violet-500/30"></textarea>
+        </div>
+
+        <!-- Sub-tab: Extract Images -->
+        <div id="etab-images" class="etab-panel hidden bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="text-xs text-slate-500">Render high-res page snapshots from your active PDF and download individually or as a ZIP.</div>
+            <div class="flex gap-2">
+              <button onclick="renderPagesAsImages()" class="px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold">Generate Page Snapshots</button>
+              <button onclick="downloadAllImagesZip()" class="px-3 py-1.5 rounded-lg border border-violet-600 text-violet-600 dark:text-violet-400 text-xs font-semibold hover:bg-violet-50 dark:hover:bg-violet-950/30">Download All (.ZIP)</button>
+            </div>
+          </div>
+          <div id="extractedImagesGrid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4"></div>
+        </div>
+
+        <!-- Sub-tab: Extract / Manage Pages -->
+        <div id="etab-pages" class="etab-panel hidden bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap gap-1.5 text-xs">
+              <button onclick="selectPagesMode('all')" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 font-medium">All</button>
+              <button onclick="selectPagesMode('none')" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 font-medium">None</button>
+              <button onclick="selectPagesMode('odd')" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 font-medium">Odd</button>
+              <button onclick="selectPagesMode('even')" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 font-medium">Even</button>
+            </div>
+            <div class="flex flex-wrap gap-2 text-xs">
+              <button onclick="extractSelectedPagesPdf()" class="px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-700 text-white font-semibold">Extract Selected PDF</button>
+              <button onclick="splitSelectedPagesZip()" class="px-3 py-1.5 rounded-lg border border-violet-600 text-violet-600 dark:text-violet-400 font-semibold">Split into ZIP</button>
+            </div>
+          </div>
+          <div id="managePagesGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4"></div>
+        </div>
+      </div>
+
+      <!-- TAB 4: IMAGE TO PDF & CONVERT HUB -->
+      <div id="ttab-convert" class="ttab-panel hidden grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div class="lg:col-span-7 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <h3 class="text-sm font-bold">Image to PDF Builder</h3>
+              <p class="text-xs text-slate-500">Upload PNG/JPG/WebP images, choose layout, and build a real PDF.</p>
+            </div>
+            <button onclick="document.getElementById('imgToPdfInput').click()" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">+ Add Images</button>
+          </div>
+          <div id="imgToPdfList" class="grid grid-cols-2 sm:grid-cols-3 gap-3 min-h-[120px]"></div>
+          <div class="grid grid-cols-3 gap-3 text-xs">
+            <label class="space-y-1">
+              <span class="text-slate-500">Page Size</span>
+              <select id="i2pSize" class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-1.5">
+                <option value="a4">A4</option>
+                <option value="letter">Letter</option>
+                <option value="fit">Fit to Image</option>
+              </select>
+            </label>
+            <label class="space-y-1">
+              <span class="text-slate-500">Orientation</span>
+              <select id="i2pOrient" class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-1.5">
+                <option value="portrait">Portrait</option>
+                <option value="landscape">Landscape</option>
+              </select>
+            </label>
+            <label class="space-y-1">
+              <span class="text-slate-500">Margin</span>
+              <select id="i2pMargin" class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-1.5">
+                <option value="0">None</option>
+                <option value="20" selected>Small (20pt)</option>
+                <option value="40">Normal (40pt)</option>
+              </select>
+            </label>
+          </div>
+          <div class="flex gap-2">
+            <button onclick="buildImageToPdf(false)" class="flex-1 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">Create &amp; Open PDF</button>
+            <button onclick="buildImageToPdf(true)" class="flex-1 py-2.5 rounded-xl border border-blue-600 text-blue-600 dark:text-blue-400 text-xs font-semibold">Download PDF</button>
+          </div>
+        </div>
+
+        <div class="lg:col-span-5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-3">
+          <h3 class="text-sm font-bold">Quick Conversions</h3>
+          <p class="text-xs text-slate-500">Convert the currently active PDF directly in your browser.</p>
+          <div class="space-y-2.5 pt-1">
+            <button onclick="exportPdfToWord()" class="w-full p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-blue-500 flex items-center justify-between transition text-left">
+              <div>
+                <div class="text-xs font-bold text-blue-600 dark:text-blue-400">PDF → Word (.doc)</div>
+                <div class="text-[11px] text-slate-500">Structured Word-compatible document</div>
+              </div>
+              <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>
+            </button>
+            <button onclick="runTextExtraction().then(()=>downloadExtractedText('md'))" class="w-full p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-violet-500 flex items-center justify-between transition text-left">
+              <div>
+                <div class="text-xs font-bold text-violet-600 dark:text-violet-400">PDF → Markdown (.md)</div>
+                <div class="text-[11px] text-slate-500">Clean formatted markdown text</div>
+              </div>
+              <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>
+            </button>
+            <button onclick="runTextExtraction().then(()=>downloadExtractedText('txt'))" class="w-full p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-slate-400 flex items-center justify-between transition text-left">
+              <div>
+                <div class="text-xs font-bold">PDF → Plain Text (.txt)</div>
+                <div class="text-[11px] text-slate-500">Raw text ordered by reading line</div>
+              </div>
+              <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>
+            </button>
+            <button onclick="renderPagesAsImages().then(()=>downloadAllImagesZip())" class="w-full p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-emerald-500 flex items-center justify-between transition text-left">
+              <div>
+                <div class="text-xs font-bold text-emerald-600 dark:text-emerald-400">PDF → PNG Archive (.zip)</div>
+                <div class="text-[11px] text-slate-500">High-resolution image of every page</div>
+              </div>
+              <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 4: TEMPLATES GALLERY ==================== -->
+    <section id="view-templates" class="view-section hidden max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+      <div>
+        <h1 class="text-2xl font-bold text-slate-900 dark:text-white">PDF Templates Gallery</h1>
+        <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">Click any template to programmatically generate a real vector PDF and open it in Fill &amp; Sign Studio.</p>
+      </div>
+      <div id="templatesGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5"></div>
+    </section>
+  </main>
+
+  <!-- ==================== SIGNATURE PAD STUDIO MODAL ==================== -->
+  <div id="sigModal" class="hidden fixed inset-0 z-[80] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 w-full max-w-xl rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden flex flex-col">
+      <!-- Modal Header -->
+      <div class="px-5 py-3.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <div class="w-7 h-7 rounded-lg bg-red-50 dark:bg-red-950/50 text-[#E23C39] flex items-center justify-center">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+          </div>
+          <h3 class="text-sm font-bold">Signature Studio</h3>
+        </div>
+        <button onclick="closeSigModal()" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500">✕</button>
+      </div>
+
+      <!-- Mode Tabs -->
+      <div class="flex border-b border-slate-100 dark:border-slate-800 px-5 pt-2 gap-4 text-xs font-semibold">
+        <button onclick="switchSigTab('draw')" data-sigtab="draw" class="sigtab-btn pb-2.5 border-b-2 border-[#E23C39] text-[#E23C39]">Draw</button>
+        <button onclick="switchSigTab('type')" data-sigtab="type" class="sigtab-btn pb-2.5 border-b-2 border-transparent text-slate-500">Type</button>
+        <button onclick="switchSigTab('upload')" data-sigtab="upload" class="sigtab-btn pb-2.5 border-b-2 border-transparent text-slate-500">Upload</button>
+      </div>
+
+      <!-- Ink Color Bar (Shared) -->
+      <div class="px-5 py-3 flex flex-wrap items-center justify-between gap-3 bg-slate-50 dark:bg-slate-800/50 border-b border-slate-100 dark:border-slate-800">
+        <div class="flex items-center gap-2">
+          <span class="text-xs font-semibold text-slate-500">Ink:</span>
+          <button onclick="setSigInk('#111827')" data-sigink="#111827" class="sig-ink-btn w-6 h-6 rounded-full bg-[#111827] ring-2 ring-offset-2 ring-[#E23C39]" title="Black"></button>
+          <button onclick="setSigInk('#1D4ED8')" data-sigink="#1D4ED8" class="sig-ink-btn w-6 h-6 rounded-full bg-[#1D4ED8]" title="Blue"></button>
+          <button onclick="setSigInk('#DC2626')" data-sigink="#DC2626" class="sig-ink-btn w-6 h-6 rounded-full bg-[#DC2626]" title="Red"></button>
+          <button onclick="setSigInk('#4B5563')" data-sigink="#4B5563" class="sig-ink-btn w-6 h-6 rounded-full bg-[#4B5563]" title="Gray"></button>
+        </div>
+        <div id="sigWidthWrap" class="flex items-center gap-2 text-xs">
+          <span class="text-slate-500">Width</span>
+          <input id="sigStrokeWidth" type="range" min="1.5" max="7" step="0.5" value="3" class="w-20 accent-[#E23C39]" />
+        </div>
+      </div>
+
+      <!-- Tab Content -->
+      <div class="p-5">
+        <!-- Draw -->
+        <div id="sigtab-draw" class="sigtab-panel space-y-3">
+          <div class="relative rounded-xl border border-slate-300 dark:border-slate-600 checker-bg overflow-hidden h-48">
+            <canvas id="sigCanvas" class="sig-canvas w-full h-full block cursor-crosshair"></canvas>
+            <div class="pointer-events-none absolute bottom-5 left-6 right-6 border-b border-dashed border-slate-400/70"></div>
+          </div>
+          <div class="flex justify-between text-xs">
+            <span class="text-slate-400">Draw smoothly with mouse, stylus, or touch.</span>
+            <div class="flex gap-2">
+              <button onclick="undoSigStroke()" class="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800">Undo</button>
+              <button onclick="clearSigCanvas()" class="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800">Clear</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Type -->
+        <div id="sigtab-type" class="sigtab-panel hidden space-y-3">
+          <input id="sigTypeInput" type="text" value="Alex Morgan" oninput="renderTypedSigPreview()" placeholder="Type your full name..." class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#E23C39]/30" />
+          <div class="grid grid-cols-2 gap-2">
+            <button onclick="selectTypeFont(0)" data-sfont="0" class="sfont-btn p-3 rounded-xl border-2 border-[#E23C39] bg-slate-50 dark:bg-slate-800 text-2xl font-script1 truncate">Alex Morgan</button>
+            <button onclick="selectTypeFont(1)" data-sfont="1" class="sfont-btn p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xl font-script2 truncate">Alex Morgan</button>
+            <button onclick="selectTypeFont(2)" data-sfont="2" class="sfont-btn p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-2xl font-script3 truncate">Alex Morgan</button>
+            <button onclick="selectTypeFont(3)" data-sfont="3" class="sfont-btn p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xl italic font-serif truncate">Alex Morgan</button>
+          </div>
+        </div>
+
+        <!-- Upload -->
+        <div id="sigtab-upload" class="sigtab-panel hidden space-y-3">
+          <button onclick="document.getElementById('sigUploadInput').click()" class="w-full py-5 rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-600 text-xs font-semibold hover:border-[#E23C39] transition">
+            Click to upload signature image (PNG/JPG)
+          </button>
+          <div class="h-32 rounded-xl border border-slate-200 dark:border-slate-700 checker-bg flex items-center justify-center overflow-hidden p-2">
+            <canvas id="sigUploadCanvas" class="max-h-full max-w-full"></canvas>
+          </div>
+          <label class="flex items-center gap-3 text-xs">
+            <span class="text-slate-500 shrink-0">Remove White BG:</span>
+            <input id="sigThreshold" type="range" min="150" max="255" value="220" oninput="processUploadedSig()" class="flex-1 accent-[#E23C39]" />
+          </label>
+        </div>
+      </div>
+
+      <!-- Footer Buttons -->
+      <div class="px-5 py-3.5 bg-slate-50 dark:bg-slate-800/60 border-t border-slate-100 dark:border-slate-800 flex justify-end gap-2">
+        <button onclick="closeSigModal()" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-white dark:hover:bg-slate-800">Cancel</button>
+        <button onclick="saveAndUseSignature()" class="px-4 py-2 rounded-xl bg-[#E23C39] hover:bg-[#C9302C] text-white text-xs font-semibold shadow-sm">Save &amp; Use Signature</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== APPLICATION SCRIPT ==================== -->
+  <script>
+    // Configure pdf.js worker
+    if (window.pdfjsLib) {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+
+    // ---- Central Application State ----
+    const AppState = {
+      activeView: 'dashboard',
+      activeToolTab: 'longimg',
+      activeDoc: null, // { name, bytes: Uint8Array, pageCount, size, modified }
+      recentDocs: [],
+      pdfJsDoc: null,
+      pageSizes: [], // [{ width, height }]
+      annotations: [], // [{ id, page, type, xPct, yPct, wPct, hPct, color, content, dataUrl }]
+      selectedAnnotationId: null,
+      activeTool: 'select',
+      inkColor: '#111827',
+      dateFormat: 'YYYY-MM-DD',
+      zoom: 1.0,
+      history: { past: [], future: [] },
+      savedSignatures: JSON.parse(localStorage.getItem('docucraft_sigs') || '[]'),
+      selectedSignatureDataUrl: null,
+      sigModalTab: 'draw',
+      sigInkColor: '#111827',
+      sigTypeFontIdx: 0,
+      sigStrokes: [],
+      uploadedSigImg: null,
+      mergeQueue: [],
+      imgToPdfQueue: [],
+      longImgQueue: [],
+      extractedSnapshots: [],
+      selectedPages: new Set()
+    };
+
+    // ---- Utilities: Toast, Progress, Downloads ----
+    function showToast(msg, type = 'info') {
+      const c = document.getElementById('toastContainer');
+      const colors = {
+        info: 'bg-slate-900 text-white border-slate-700',
+        success: 'bg-emerald-600 text-white border-emerald-500',
+        error: 'bg-[#E23C39] text-white border-red-500',
+        warn: 'bg-amber-600 text-white border-amber-500'
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto px-4 py-2.5 rounded-xl border shadow-lg text-xs font-medium flex items-center justify-between gap-3 transition-all duration-200 ${colors[type] || colors.info}`;
+      el.innerHTML = `<span>${escapeHtml(msg)}</span><button onclick="this.parentElement.remove()" class="opacity-75 hover:opacity-100">✕</button>`;
+      c.appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 220); }, 3600);
+    }
+
+    function setProgress(show, label = 'Processing...') {
+      const p = document.getElementById('progressBar');
+      document.getElementById('progressLabel').textContent = label;
+      p.classList.toggle('hidden', !show);
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    }
+
+    function formatBytes(b) {
+      if (b < 1024) return b + ' B';
+      if (b < 1048576) return (b / 1024).toFixed(1) + ' KB';
+      return (b / 1048576).toFixed(2) + ' MB';
+    }
+
+    function downloadBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = filename;
+      document.body.appendChild(a); a.click();
+      setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 500);
+    }
+
+    function hexToRgb(hex) {
+      const clean = hex.replace('#', '');
+      const n = parseInt(clean.length === 3 ? clean.split('').map(c=>c+c).join('') : clean, 16);
+      return { r: ((n >> 16) & 255) / 255, g: ((n >> 8) & 255) / 255, b: (n & 255) / 255 };
+    }
+
+    function sanitizeWinAnsi(str) {
+      return String(str || '').replace(/[^\x20-\x7E]/g, ' ');
+    }
+
+    function formatDateStamp(fmt) {
+      const d = new Date();
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+      if (fmt === 'DD/MM/YYYY') return `${day}/${m}/${y}`;
+      if (fmt === 'MMM D, YYYY') return `${months[d.getMonth()]} ${d.getDate()}, ${y}`;
+      return `${y}-${m}-${day}`;
+    }
+
+    // ---- Theme Management ----
+    function initTheme() {
+      const saved = localStorage.getItem('docucraft_theme');
+      if (saved === 'dark') document.documentElement.classList.add('dark');
+    }
+    function toggleTheme() {
+      const isDark = document.documentElement.classList.toggle('dark');
+      localStorage.setItem('docucraft_theme', isDark ? 'dark' : 'light');
+    }
+
+    // ---- View Navigation ----
+    function switchView(view) {
+      AppState.activeView = view;
+      document.querySelectorAll('.view-section').forEach(s => s.classList.add('hidden'));
+      const target = document.getElementById(`view-${view}`);
+      if (target) target.classList.remove('hidden');
+
+      document.querySelectorAll('.nav-btn').forEach(b => {
+        const active = b.dataset.nav === view;
+        b.className = `nav-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap ${
+          active ? 'bg-white dark:bg-slate-900 text-[#E23C39] shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+        }`;
+      });
+
+      if (view === 'studio' && AppState.pdfJsDoc) renderStudioPages();
+      if (view === 'tools') switchToolTab(AppState.activeToolTab);
+    }
+
+    function switchToolTab(tab) {
+      AppState.activeToolTab = tab;
+      document.querySelectorAll('.ttab-panel').forEach(p => p.classList.add('hidden'));
+      document.getElementById(`ttab-${tab}`).classList.remove('hidden');
+      document.querySelectorAll('.ttab-btn').forEach(b => {
+        const active = b.dataset.ttab === tab;
+        b.className = `ttab-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+          active ? 'bg-[#E23C39] text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+        }`;
+      });
+      if (tab === 'longimg' && AppState.longImgQueue.length === 0 && AppState.activeDoc) {
+        addActiveToLongImg();
+      }
+      if (tab === 'merge') {
+        renderMergeQueue();
+        updateWatermarkPreview();
+      }
+      if (tab === 'extract') {
+        renderManagePagesGrid();
+      }
+    }
+
+    function switchExtractTab(tab) {
+      document.querySelectorAll('.etab-panel').forEach(p => p.classList.add('hidden'));
+      document.getElementById(`etab-${tab}`).classList.remove('hidden');
+      document.querySelectorAll('.etab-btn').forEach(b => {
+        const active = b.dataset.etab === tab;
+        b.className = `etab-btn px-3 py-1.5 rounded-lg text-xs font-semibold ${
+          active ? 'bg-violet-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+        }`;
+      });
+      if (tab === 'pages') renderManagePagesGrid();
+    }
+
+    // ---- Dashboard Shortcuts & Recent Docs ----
+    const SHORTCUTS = [
+      { id: 'edit', title: 'Edit PDF', sub: 'Annotate, sign & add marks', color: 'bg-red-50 text-[#E23C39] dark:bg-red-950/40', icon: '<path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>', action: () => switchView('studio') },
+      { id: 'convert', title: 'Convert File', sub: 'PDF↔Images, TXT, MD, DOC', color: 'bg-blue-50 text-blue-600 dark:bg-blue-950/40', icon: '<path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/>', action: () => { switchView('tools'); switchToolTab('convert'); } },
+      { id: 'sign', title: 'PDF Signature', sub: 'Draw, type or upload ink sig', color: 'bg-red-50 text-[#E23C39] dark:bg-red-950/40', icon: '<path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/>', action: () => { switchView('studio'); if (!AppState.savedSignatures.length) openSigModal(); else setTool('signature'); } },
+      { id: 'img2pdf', title: 'Image to PDF', sub: 'Merge PNG/JPG scans to PDF', color: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40', icon: '<path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/>', action: () => { switchView('tools'); switchToolTab('convert'); } },
+      { id: 'pdf2word', title: 'PDF to Word', sub: 'Export structured .doc file', color: 'bg-blue-50 text-blue-600 dark:bg-blue-950/40', icon: '<path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>', action: () => exportPdfToWord() },
+      { id: 'export', title: 'Export as PDF', sub: 'Flatten annotations & save', color: 'bg-red-50 text-[#E23C39] dark:bg-red-950/40', icon: '<path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>', action: () => exportSignedPdf() },
+      { id: 'templates', title: 'Templates', sub: '6 ready vector PDF templates', color: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40', icon: '<path stroke-linecap="round" stroke-linejoin="round" d="M4 5a1 1 0 011-1h14a1 1 0 011 1v2a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM4 13a1 1 0 011-1h6a1 1 0 011 1v6a1 1 0 01-1 1H5a1 1 0 01-1-1v-6zM16 13a1 1 0 011-1h2a1 1 0 011 1v6a1 1 0 01-1 1h-2a1 1 0 01-1-1v-6z"/>', action: () => switchView('templates') },
+      { id: 'import', title: 'Local Import', sub: 'Open PDF or image from disk', color: 'bg-violet-50 text-violet-600 dark:bg-violet-950/40', icon: '<path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>', action: () => document.getElementById('globalFileInput').click() }
+    ];
+
+    function renderShortcuts(filter = '') {
+      const q = filter.trim().toLowerCase();
+      const grid = document.getElementById('shortcutsGrid');
+      const items = SHORTCUTS.filter(s => !q || s.title.toLowerCase().includes(q) || s.sub.toLowerCase().includes(q));
+      grid.innerHTML = items.map(s => `
+        <button onclick="SHORTCUTS.find(x=>x.id==='${s.id}').action()" class="group text-left bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 hover:border-[#E23C39]/50 hover:shadow-md transition-all flex items-start gap-3.5">
+          <div class="w-11 h-11 rounded-xl ${s.color} flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">${s.icon}</svg>
+          </div>
+          <div class="min-w-0">
+            <div class="text-sm font-bold text-slate-900 dark:text-white">${s.title}</div>
+            <div class="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">${s.sub}</div>
+          </div>
+        </button>
+      `).join('');
+    }
+
+    function renderRecentDocs(filter = '') {
+      const q = filter.trim().toLowerCase();
+      const tbody = document.getElementById('recentDocsTbody');
+      const list = AppState.recentDocs.filter(d => !q || d.name.toLowerCase().includes(q));
+      document.getElementById('recentCountBadge').textContent = `${list.length} document${list.length===1?'':'s'}`;
+      tbody.innerHTML = list.map((d, i) => `
+        <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition">
+          <td class="px-5 py-3 font-medium text-slate-900 dark:text-white truncate max-w-[240px]">${escapeHtml(d.name)}</td>
+          <td class="px-4 py-3"><span class="px-2 py-0.5 rounded-md bg-red-50 dark:bg-red-950/50 text-[#E23C39] text-[10px] font-bold">PDF</span></td>
+          <td class="px-4 py-3 text-slate-500 dark:text-slate-400 text-xs">${d.pageCount}</td>
+          <td class="px-4 py-3 text-slate-500 dark:text-slate-400 text-xs">${formatBytes(d.size)}</td>
+          <td class="px-4 py-3 text-slate-500 dark:text-slate-400 text-xs">${d.modified}</td>
+          <td class="px-5 py-3 text-right space-x-1.5 whitespace-nowrap">
+            <button onclick="openRecentDoc(${i}, 'studio')" class="px-2.5 py-1 rounded-lg bg-[#E23C39] text-white text-xs font-semibold hover:bg-[#C9302C]">Sign</button>
+            <button onclick="openRecentDoc(${i}, 'tools')" class="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800">Tools</button>
+            <button onclick="downloadBlob(new Blob([AppState.recentDocs[${i}].bytes],{type:'application/pdf'}), AppState.recentDocs[${i}].name)" class="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800">Download</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function filterDashboard(q) {
+      renderShortcuts(q);
+      renderRecentDocs(q);
+    }
+
+    async function openRecentDoc(idx, view = 'studio') {
+      const d = AppState.recentDocs[idx];
+      if (!d) return;
+      await loadPdfBytes(d.bytes, d.name, false);
+      switchView(view);
+    }
+
+    // ---- Load Active PDF into Workspace ----
+    async function loadPdfBytes(bytes, name = 'Document.pdf', addToRecent = true) {
+      try {
+        setProgress(true, 'Loading PDF document...');
+        const copy = bytes instanceof Uint8Array ? bytes.slice() : new Uint8Array(bytes);
+        const pdfJsDoc = await pdfjsLib.getDocument({ data: copy.slice() }).promise;
+        AppState.pdfJsDoc = pdfJsDoc;
+        AppState.annotations = [];
+        AppState.history = { past: [], future: [] };
+        AppState.selectedAnnotationId = null;
+        AppState.pageSizes = [];
+        AppState.selectedPages = new Set();
+        for (let p = 1; p <= pdfJsDoc.numPages; p++) {
+          const page = await pdfJsDoc.getPage(p);
+          const vp = page.getViewport({ scale: 1 });
+          AppState.pageSizes.push({ width: vp.width, height: vp.height });
+          AppState.selectedPages.add(p);
+        }
+
+        const docMeta = {
+          name, bytes: copy, pageCount: pdfJsDoc.numPages,
+          size: copy.byteLength, modified: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        };
+        AppState.activeDoc = docMeta;
+
+        if (addToRecent) {
+          AppState.recentDocs = [docMeta, ...AppState.recentDocs.filter(x => x.name !== name)].slice(0, 10);
+          renderRecentDocs();
+        }
+
+        document.getElementById('activeDocName').textContent = name;
+        document.getElementById('activeDocPages').textContent = `${pdfJsDoc.numPages}p`;
+        document.getElementById('activeDocPill').classList.remove('hidden');
+
+        if (AppState.activeView === 'studio') await renderStudioPages();
+      } catch (err) {
+        console.error(err);
+        showToast('Failed to load PDF: ' + err.message, 'error');
+      } finally {
+        setProgress(false);
+      }
+    }
+
+    // ---- Built-in Sample & Template PDF Generators (pdf-lib) ----
+    async function buildSamplePdfBytes(templateType = 'agreement') {
+      const { PDFDocument, StandardFonts, rgb } = PDFLib;
+      const pdfDoc = await PDFDocument.create();
+      const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
+      const bold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+
+      const titles = {
+        agreement: 'FREELANCE SERVICE AGREEMENT',
+        invoice: 'COMMERCIAL INVOICE #INV-2027-042',
+        nda: 'MUTUAL NON-DISCLOSURE AGREEMENT',
+        checklist: 'PROJECT INSPECTION CHECKLIST',
+        resume: 'EXECUTIVE RESUME — ALEX MORGAN',
+        minutes: 'EXECUTIVE MEETING MINUTES'
+      };
+      const title = titles[templateType] || titles.agreement;
+
+      const p1 = pdfDoc.addPage([595.28, 841.89]); // A4
+      const { width: w, height: h } = p1.getSize();
+
+      // Header bar
+      p1.drawRectangle({ x: 0, y: h - 90, width: w, height: 90, color: rgb(0.886, 0.235, 0.224) });
+      p1.drawText(title, { x: 45, y: h - 55, size: 20, font: bold, color: rgb(1, 1, 1) });
+      p1.drawText('Generated by DocuCraft Studio  |  Ready for Digital Fill & Sign', { x: 45, y: h - 75, size: 10, font, color: rgb(1, 0.9, 0.9) });
+
+      let y = h - 135;
+      p1.drawText('1. Overview & Terms', { x: 45, y, size: 13, font: bold, color: rgb(0.1, 0.12, 0.16) });
+      y -= 22;
+      const lines = [
+        'This document outlines the binding terms, deliverables, and review checklist',
+        'between the Client and the Service Provider. Both parties agree to verify all',
+        'sections below and affix their authorized digital signature and date.',
+        '',
+        'Effective Date: January 1, 2027',
+        'Reference ID: DC-2027-88410'
+      ];
+      lines.forEach(l => {
+        p1.drawText(l, { x: 45, y, size: 11, font, color: rgb(0.25, 0.28, 0.33) });
+        y -= 18;
+      });
+
+      y -= 20;
+      p1.drawText('2. Verification Checklist (Use Checkmark / Cross Mark tools)', { x: 45, y, size: 13, font: bold, color: rgb(0.1, 0.12, 0.16) });
+      y -= 28;
+      const checks = ['Approved — Scope & Deliverables Verified', 'Approved — Payment Schedule Confirmed', 'Declined — Expedited Rush Fee'];
+      checks.forEach(c => {
+        p1.drawRectangle({ x: 48, y: y - 3, width: 14, height: 14, borderWidth: 1.2, borderColor: rgb(0.3, 0.35, 0.4) });
+        p1.drawText(c, { x: 72, y, size: 11, font, color: rgb(0.2, 0.24, 0.3) });
+        y -= 26;
+      });
+
+      y -= 40;
+      p1.drawText('3. Authorized Signature', { x: 45, y, size: 13, font: bold, color: rgb(0.1, 0.12, 0.16) });
+      y -= 70;
+      p1.drawLine({ start: { x: 45, y }, end: { x: 280, y }, thickness: 1, color: rgb(0.2, 0.2, 0.25) });
+      p1.drawText('Authorized Signature', { x: 45, y: y - 16, size: 9, font, color: rgb(0.45, 0.48, 0.54) });
+
+      p1.drawLine({ start: { x: 340, y }, end: { x: 520, y }, thickness: 1, color: rgb(0.2, 0.2, 0.25) });
+      p1.drawText('Date Signed', { x: 340, y: y - 16, size: 9, font, color: rgb(0.45, 0.48, 0.54) });
+
+      // Page 2
+      const p2 = pdfDoc.addPage([595.28, 841.89]);
+      p2.drawText('APPENDIX A — NOTES & ADDITIONAL CLAUSES', { x: 45, y: h - 65, size: 14, font: bold, color: rgb(0.1, 0.12, 0.16) });
+      p2.drawLine({ start: { x: 45, y: h - 75 }, end: { x: w - 45, y: h - 75 }, thickness: 1, color: rgb(0.85, 0.87, 0.9) });
+      p2.drawText('Test DocuCraft Studio tools on this 2-page PDF:', { x: 45, y: h - 110, size: 11, font: bold, color: rgb(0.2, 0.2, 0.25) });
+      [
+        '- Place signatures, dates, checkmarks, cross marks, dots, or text boxes.',
+        '- Export as a single stitched vertical Long Image.',
+        '- Merge with another PDF or stamp a custom diagonal watermark.',
+        '- Extract structured text, page snapshots, or convert to Word (.doc).'
+      ].forEach((t, i) => p2.drawText(t, { x: 50, y: h - 138 - i * 20, size: 10.5, font, color: rgb(0.3, 0.34, 0.4) }));
+
+      return await pdfDoc.save();
+    }
+
+    const TEMPLATES = [
+      { id: 'agreement', name: 'Freelance Service Agreement', desc: '2-page contract with checklist & signature lines' },
+      { id: 'invoice', name: 'Commercial Invoice', desc: 'Professional invoice layout ready for approval' },
+      { id: 'nda', name: 'Mutual NDA', desc: 'Standard non-disclosure agreement template' },
+      { id: 'checklist', name: 'Project Inspection Checklist', desc: 'Structured pass/fail verification sheet' },
+      { id: 'resume', name: 'Executive Resume', desc: 'Clean modern single-page CV layout' },
+      { id: 'minutes', name: 'Meeting Minutes', desc: 'Board/team meeting notes & sign-off sheet' }
+    ];
+
+    function renderTemplates() {
+      const grid = document.getElementById('templatesGrid');
+      grid.innerHTML = TEMPLATES.map(t => `
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 flex flex-col justify-between gap-4 hover:shadow-md hover:border-[#E23C39]/50 transition">
+          <div>
+            <div class="w-10 h-12 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 flex items-center justify-center text-[#E23C39] font-bold text-[10px] mb-3">PDF</div>
+            <h3 class="text-sm font-bold text-slate-900 dark:text-white">${t.name}</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">${t.desc}</p>
+          </div>
+          <button onclick="openTemplate('${t.id}', '${t.name}')" class="w-full py-2 rounded-xl bg-[#E23C39] hover:bg-[#C9302C] text-white text-xs font-semibold transition">Use Template</button>
+        </div>
+      `).join('');
+    }
+
+    async function openTemplate(id, name) {
+      const bytes = await buildSamplePdfBytes(id);
+      await loadPdfBytes(bytes, `${name.replace(/\s+/g, '_')}.pdf`);
+      switchView('studio');
+      showToast(`Loaded template: ${name}`, 'success');
+    }
+
+    // ---- Studio Rendering & Annotation Overlay ----
+    async function renderStudioPages() {
+      if (!AppState.pdfJsDoc) return;
+      const container = document.getElementById('pagesContainer');
+      const thumbContainer = document.getElementById('thumbContainer');
+      container.innerHTML = '';
+      thumbContainer.innerHTML = '';
+
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const scale = AppState.zoom * 1.15;
+
+      for (let p = 1; p <= AppState.pdfJsDoc.numPages; p++) {
+        const page = await AppState.pdfJsDoc.getPage(p);
+        const vp = page.getViewport({ scale });
+
+        // Page wrapper
+        const wrap = document.createElement('div');
+        wrap.className = 'relative bg-white shadow-xl rounded-sm overflow-hidden shrink-0';
+        wrap.style.width = `${vp.width}px`;
+        wrap.style.height = `${vp.height}px`;
+        wrap.dataset.page = p;
+        wrap.id = `studio-page-${p}`;
+
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.floor(vp.width * dpr);
+        canvas.height = Math.floor(vp.height * dpr);
+        canvas.style.width = '100%';
+        canvas.style.height = '100%';
+        const ctx = canvas.getContext('2d');
+        ctx.scale(dpr, dpr);
+        await page.render({ canvasContext: ctx, viewport: vp }).promise;
+        wrap.appendChild(canvas);
+
+        // Overlay Layer
+        const overlay = document.createElement('div');
+        overlay.className = 'absolute inset-0';
+        overlay.id = `overlay-page-${p}`;
+        overlay.addEventListener('click', (e) => onOverlayClick(e, p));
+        wrap.appendChild(overlay);
+        container.appendChild(wrap);
+
+        // Thumbnail
+        const tvp = page.getViewport({ scale: 0.18 });
+        const tWrap = document.createElement('button');
+        tWrap.className = 'relative w-full rounded-lg border-2 border-slate-200 dark:border-slate-700 hover:border-[#E23C39] overflow-hidden bg-white p-0.5 transition';
+        tWrap.onclick = () => document.getElementById(`studio-page-${p}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        const tCanvas = document.createElement('canvas');
+        tCanvas.width = tvp.width; tCanvas.height = tvp.height;
+        tCanvas.className = 'w-full h-auto block';
+        await page.render({ canvasContext: tCanvas.getContext('2d'), viewport: tvp }).promise;
+        tWrap.appendChild(tCanvas);
+        const badge = document.createElement('div');
+        badge.className = 'absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-slate-900/75 text-white text-[9px] font-bold';
+        badge.textContent = p;
+        tWrap.appendChild(badge);
+        thumbContainer.appendChild(tWrap);
+      }
+
+      document.getElementById('zoomLabel').textContent = `${Math.round(AppState.zoom * 100)}%`;
+      renderAnnotations();
+    }
+
+    function changeZoom(delta) {
+      AppState.zoom = Math.max(0.5, Math.min(2.0, +(AppState.zoom + delta).toFixed(2)));
+      renderStudioPages();
+    }
+
+    function fitWidthZoom() {
+      const scroller = document.getElementById('studioScroller');
+      if (!AppState.pageSizes.length) return;
+      const avail = scroller.clientWidth - 64;
+      AppState.zoom = Math.max(0.5, Math.min(2.0, +(avail / (AppState.pageSizes[0].width * 1.15)).toFixed(2)));
+      renderStudioPages();
+    }
+
+    function setTool(tool) {
+      AppState.activeTool = tool;
+      document.querySelectorAll('.tool-btn').forEach(b => {
+        const active = b.dataset.tool === tool;
+        b.classList.toggle('bg-red-50', active);
+        b.classList.toggle('dark:bg-red-950/50', active);
+        b.classList.toggle('text-[#E23C39]', active);
+        b.classList.toggle('border-[#E23C39]/40', active);
+      });
+    }
+
+    function setInkColor(hex) {
+      AppState.inkColor = hex;
+      document.querySelectorAll('.ink-swatch').forEach(s => {
+        const active = s.dataset.ink === hex;
+        s.classList.toggle('ring-2', active);
+        s.classList.toggle('ring-offset-1', active);
+        s.classList.toggle('ring-[#E23C39]', active);
+      });
+      if (AppState.selectedAnnotationId) {
+        pushHistory();
+        const a = AppState.annotations.find(x => x.id === AppState.selectedAnnotationId);
+        if (a && a.type !== 'signature') { a.color = hex; renderAnnotations(); }
+      }
+    }
+
+    function pushHistory() {
+      AppState.history.past.push(JSON.stringify(AppState.annotations));
+      if (AppState.history.past.length > 40) AppState.history.past.shift();
+      AppState.history.future = [];
+    }
+    function undoAction() {
+      if (!AppState.history.past.length) return;
+      AppState.history.future.push(JSON.stringify(AppState.annotations));
+      AppState.annotations = JSON.parse(AppState.history.past.pop());
+      AppState.selectedAnnotationId = null;
+      renderAnnotations();
+    }
+    function redoAction() {
+      if (!AppState.history.future.length) return;
+      AppState.history.past.push(JSON.stringify(AppState.annotations));
+      AppState.annotations = JSON.parse(AppState.history.future.pop());
+      AppState.selectedAnnotationId = null;
+      renderAnnotations();
+    }
+
+    function deselectOnBackdrop(e) {
+      if (e.target.id === 'studioScroller' || e.target.id === 'pagesContainer') {
+        AppState.selectedAnnotationId = null;
+        renderAnnotations();
+      }
+    }
+
+    function onOverlayClick(e, pageNum) {
+      if (e.target.closest('.annotation-el')) return;
+      if (AppState.activeTool === 'select') {
+        AppState.selectedAnnotationId = null;
+        renderAnnotations();
+        return;
+      }
+
+      const rect = e.currentTarget.getBoundingClientRect();
+      const xPct = (e.clientX - rect.left) / rect.width;
+      const yPct = (e.clientY - rect.top) / rect.height;
+
+      const id = 'ann_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+      let ann = null;
+
+      if (AppState.activeTool === 'signature') {
+        const sig = AppState.selectedSignatureDataUrl || AppState.savedSignatures[0];
+        if (!sig) { openSigModal(); return; }
+        ann = { id, page: pageNum, type: 'signature', xPct: Math.max(0, xPct - 0.12), yPct: Math.max(0, yPct - 0.035), wPct: 0.24, hPct: 0.07, dataUrl: sig, color: AppState.inkColor };
+      } else if (AppState.activeTool === 'date') {
+        ann = { id, page: pageNum, type: 'date', xPct: Math.max(0, xPct - 0.08), yPct: Math.max(0, yPct - 0.018), wPct: 0.18, hPct: 0.035, content: formatDateStamp(AppState.dateFormat), color: AppState.inkColor };
+      } else if (AppState.activeTool === 'text') {
+        ann = { id, page: pageNum, type: 'text', xPct: Math.max(0, xPct - 0.1), yPct: Math.max(0, yPct - 0.02), wPct: 0.22, hPct: 0.04, content: 'Type text...', color: AppState.inkColor };
+      } else if (AppState.activeTool === 'check') {
+        ann = { id, page: pageNum, type: 'check', xPct: xPct - 0.018, yPct: yPct - 0.013, wPct: 0.036, hPct: 0.026, color: AppState.inkColor };
+      } else if (AppState.activeTool === 'cross') {
+        ann = { id, page: pageNum, type: 'cross', xPct: xPct - 0.018, yPct: yPct - 0.013, wPct: 0.036, hPct: 0.026, color: AppState.inkColor };
+      } else if (AppState.activeTool === 'dot') {
+        ann = { id, page: pageNum, type: 'dot', xPct: xPct - 0.012, yPct: yPct - 0.009, wPct: 0.024, hPct: 0.018, color: AppState.inkColor };
+      }
+
+      if (ann) {
+        pushHistory();
+        AppState.annotations.push(ann);
+        AppState.selectedAnnotationId = id;
+        setTool('select');
+        renderAnnotations();
+      }
+    }
+
+    function renderAnnotations() {
+      document.querySelectorAll('[id^="overlay-page-"]').forEach(el => el.innerHTML = '');
+      AppState.annotations.forEach(a => {
+        const layer = document.getElementById(`overlay-page-${a.page}`);
+        if (!layer) return;
+
+        const el = document.createElement('div');
+        const isSel = a.id === AppState.selectedAnnotationId;
+        el.className = `annotation-el absolute flex items-center justify-center cursor-move ${isSel ? 'selected z-20' : 'z-10'}`;
+        el.style.left = `${a.xPct * 100}%`;
+        el.style.top = `${a.yPct * 100}%`;
+        el.style.width = `${a.wPct * 100}%`;
+        el.style.height = `${a.hPct * 100}%`;
+
+        if (a.type === 'signature') {
+          el.innerHTML = `<img src="${a.dataUrl}" class="w-full h-full object-contain pointer-events-none" />`;
+        } else if (a.type === 'check') {
+          el.innerHTML = `<svg viewBox="0 0 24 24" class="w-full h-full" fill="none" stroke="${a.color}" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg>`;
+        } else if (a.type === 'cross') {
+          el.innerHTML = `<svg viewBox="0 0 24 24" class="w-full h-full" fill="none" stroke="${a.color}" stroke-width="3.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>`;
+        } else if (a.type === 'dot') {
+          el.innerHTML = `<svg viewBox="0 0 24 24" class="w-full h-full"><circle cx="12" cy="12" r="8" fill="${a.color}"/></svg>`;
+        } else {
+          el.innerHTML = `<div class="w-full h-full flex items-center px-1 text-xs font-semibold overflow-hidden whitespace-nowrap" style="color:${a.color};font-size:${Math.max(10, a.hPct * 380)}px">${escapeHtml(a.content)}</div>`;
+          el.ondblclick = (ev) => {
+            ev.stopPropagation();
+            const inp = document.createElement('input');
+            inp.type = 'text'; inp.value = a.content;
+            inp.className = 'w-full h-full bg-white text-slate-900 px-1 text-xs border border-[#E23C39] rounded outline-none';
+            el.innerHTML = ''; el.appendChild(inp); inp.focus(); inp.select();
+            const commit = () => { pushHistory(); a.content = inp.value || a.content; renderAnnotations(); };
+            inp.onblur = commit;
+            inp.onkeydown = (k) => { if (k.key === 'Enter') commit(); };
+          };
+        }
+
+        if (isSel) {
+          // Delete pill
+          const del = document.createElement('button');
+          del.innerHTML = '✕';
+          del.className = 'absolute -top-7 right-0 w-5 h-5 rounded-full bg-[#E23C39] text-white text-[10px] font-bold shadow flex items-center justify-center hover:bg-red-700';
+          del.onclick = (ev) => { ev.stopPropagation(); pushHistory(); AppState.annotations = AppState.annotations.filter(x => x.id !== a.id); AppState.selectedAnnotationId = null; renderAnnotations(); };
+          el.appendChild(del);
+
+          // Resize handle
+          const rh = document.createElement('div');
+          rh.className = 'resize-handle';
+          rh.onpointerdown = (ev) => startResize(ev, a, layer);
+          el.appendChild(rh);
+        }
+
+        el.onpointerdown = (ev) => {
+          if (ev.target.classList.contains('resize-handle') || ev.target.tagName === 'BUTTON' || ev.target.tagName === 'INPUT') return;
+          ev.stopPropagation();
+          AppState.selectedAnnotationId = a.id;
+          renderAnnotations();
+          startDrag(ev, a, layer);
+        };
+
+        layer.appendChild(el);
+      });
+    }
+
+    function startDrag(e, ann, layer) {
+      const rect = layer.getBoundingClientRect();
+      const startX = e.clientX, startY = e.clientY;
+      const origX = ann.xPct, origY = ann.yPct;
+      let moved = false;
+      const onMove = (ev) => {
+        if (!moved) { pushHistory(); moved = true; }
+        ann.xPct = Math.max(0, Math.min(1 - ann.wPct, origX + (ev.clientX - startX) / rect.width));
+        ann.yPct = Math.max(0, Math.min(1 - ann.hPct, origY + (ev.clientY - startY) / rect.height));
+        const node = layer.querySelector('.selected');
+        if (node) { node.style.left = `${ann.xPct * 100}%`; node.style.top = `${ann.yPct * 100}%`; }
+      };
+      const onUp = () => { window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp); };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    }
+
+    function startResize(e, ann, layer) {
+      e.stopPropagation();
+      pushHistory();
+      const rect = layer.getBoundingClientRect();
+      const startX = e.clientX, startY = e.clientY;
+      const origW = ann.wPct, origH = ann.hPct;
+      const onMove = (ev) => {
+        ann.wPct = Math.max(0.02, Math.min(1 - ann.xPct, origW + (ev.clientX - startX) / rect.width));
+        ann.hPct = Math.max(0.018, Math.min(1 - ann.yPct, origH + (ev.clientY - startY) / rect.height));
+        const node = layer.querySelector('.selected');
+        if (node) { node.style.width = `${ann.wPct * 100}%`; node.style.height = `${ann.hPct * 100}%`; }
+      };
+      const onUp = () => { window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp); renderAnnotations(); };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    }
+
+    // ---- CRITICAL: Vector-Safe PDF Export (pdf-lib) ----
+    async function exportSignedPdf() {
+      if (!AppState.activeDoc) return showToast('No active PDF loaded.', 'warn');
+      try {
+        setProgress(true, 'Flattening annotations to PDF...');
+        const { PDFDocument, StandardFonts, rgb } = PDFLib;
+        const pdfDoc = await PDFDocument.load(AppState.activeDoc.bytes);
+        const font = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+        const pages = pdfDoc.getPages();
+
+        for (const a of AppState.annotations) {
+          const page = pages[a.page - 1];
+          if (!page) continue;
+          const { width: pw, height: ph } = page.getSize();
+          const x = a.xPct * pw;
+          const w = a.wPct * pw;
+          const h = a.hPct * ph;
+          const y = ph - (a.yPct + a.hPct) * ph;
+          const c = hexToRgb(a.color || '#111827');
+          const col = rgb(c.r, c.g, c.b);
+
+          if (a.type === 'signature' && a.dataUrl) {
+            const pngBytes = await fetch(a.dataUrl).then(r => r.arrayBuffer());
+            const img = await pdfDoc.embedPng(pngBytes);
+            page.drawImage(img, { x, y, width: w, height: h });
+          } else if (a.type === 'check') {
+            // Vector checkmark — zero WinAnsi Unicode risk!
+            page.drawLine({ start: { x: x + w * 0.18, y: y + h * 0.45 }, end: { x: x + w * 0.42, y: y + h * 0.2 }, thickness: Math.max(1.8, Math.min(w, h) * 0.14), color: col });
+            page.drawLine({ start: { x: x + w * 0.42, y: y + h * 0.2 }, end: { x: x + w * 0.85, y: y + h * 0.82 }, thickness: Math.max(1.8, Math.min(w, h) * 0.14), color: col });
+          } else if (a.type === 'cross') {
+            const th = Math.max(1.8, Math.min(w, h) * 0.14);
+            page.drawLine({ start: { x: x + w * 0.2, y: y + h * 0.2 }, end: { x: x + w * 0.8, y: y + h * 0.8 }, thickness: th, color: col });
+            page.drawLine({ start: { x: x + w * 0.2, y: y + h * 0.8 }, end: { x: x + w * 0.8, y: y + h * 0.2 }, thickness: th, color: col });
+          } else if (a.type === 'dot') {
+            page.drawCircle({ x: x + w / 2, y: y + h / 2, size: Math.min(w, h) * 0.36, color: col });
+          } else {
+            const safe = sanitizeWinAnsi(a.content || '');
+            page.drawText(safe, { x: x + 2, y: y + h * 0.28, size: Math.max(8, h * 0.55), font, color: col });
+          }
+        }
+
+        const out = await pdfDoc.save();
+        downloadBlob(new Blob([out], { type: 'application/pdf' }), `Signed_${AppState.activeDoc.name}`);
+        showToast('Signed PDF exported successfully!', 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('Export failed: ' + err.message, 'error');
+      } finally {
+        setProgress(false);
+      }
+    }
+
+    // ---- Signature Pad Studio Modal ----
+    function toggleSigPicker(e) {
+      e.stopPropagation();
+      const menu = document.getElementById('sigPickerMenu');
+      const list = document.getElementById('sigPickerList');
+      list.innerHTML = AppState.savedSignatures.length
+        ? AppState.savedSignatures.map((s, i) => `
+            <button onclick="selectSavedSig(${i})" class="w-full p-1.5 rounded-lg border border-slate-100 dark:border-slate-700 hover:border-[#E23C39] bg-slate-50 dark:bg-slate-900 flex items-center justify-center h-12">
+              <img src="${s}" class="max-h-full max-w-full object-contain" />
+            </button>`).join('')
+        : '<div class="text-xs text-slate-400 text-center py-3">No saved signatures yet.</div>';
+      menu.classList.toggle('hidden');
+    }
+
+    function selectSavedSig(i) {
+      AppState.selectedSignatureDataUrl = AppState.savedSignatures[i];
+      document.getElementById('sigPickerMenu').classList.add('hidden');
+      setTool('signature');
+      showToast('Click anywhere on the PDF page to place your signature.', 'info');
+    }
+
+    function openSigModal() {
+      document.getElementById('sigPickerMenu').classList.add('hidden');
+      document.getElementById('sigModal').classList.remove('hidden');
+      switchSigTab('draw');
+      initSigCanvas();
+    }
+    function closeSigModal() {
+      document.getElementById('sigModal').classList.add('hidden');
+    }
+    function switchSigTab(tab) {
+      AppState.sigModalTab = tab;
+      document.querySelectorAll('.sigtab-panel').forEach(p => p.classList.add('hidden'));
+      document.getElementById(`sigtab-${tab}`).classList.remove('hidden');
+      document.getElementById('sigWidthWrap').style.display = tab === 'draw' ? 'flex' : 'none';
+      document.querySelectorAll('.sigtab-btn').forEach(b => {
+        const active = b.dataset.sigtab === tab;
+        b.className = `sigtab-btn pb-2.5 border-b-2 ${active ? 'border-[#E23C39] text-[#E23C39]' : 'border-transparent text-slate-500'}`;
+      });
+      if (tab === 'type') renderTypedSigPreview();
+    }
+
+    function setSigInk(hex) {
+      AppState.sigInkColor = hex;
+      document.querySelectorAll('.sig-ink-btn').forEach(b => {
+        const active = b.dataset.sigink === hex;
+        b.classList.toggle('ring-2', active);
+        b.classList.toggle('ring-offset-2', active);
+        b.classList.toggle('ring-[#E23C39]', active);
+      });
+      if (AppState.sigModalTab === 'draw') redrawSigCanvas();
+      if (AppState.sigModalTab === 'type') renderTypedSigPreview();
+      if (AppState.sigModalTab === 'upload') processUploadedSig();
+    }
+
+    let sigCtx = null, isDrawing = false, currentStroke = null;
+    function initSigCanvas() {
+      const c = document.getElementById('sigCanvas');
+      const rect = c.parentElement.getBoundingClientRect();
+      c.width = rect.width * 2;
+      c.height = rect.height * 2;
+      sigCtx = c.getContext('2d');
+      sigCtx.scale(2, 2);
+      redrawSigCanvas();
+
+      c.onpointerdown = (e) => {
+        isDrawing = true;
+        c.setPointerCapture(e.pointerId);
+        const r = c.getBoundingClientRect();
+        currentStroke = { color: AppState.sigInkColor, width: parseFloat(document.getElementById('sigStrokeWidth').value), pts: [{ x: e.clientX - r.left, y: e.clientY - r.top }] };
+        AppState.sigStrokes.push(currentStroke);
+      };
+      c.onpointermove = (e) => {
+        if (!isDrawing || !currentStroke) return;
+        const r = c.getBoundingClientRect();
+        currentStroke.pts.push({ x: e.clientX - r.left, y: e.clientY - r.top });
+        redrawSigCanvas();
+      };
+      c.onpointerup = () => { isDrawing = false; currentStroke = null; };
+    }
+
+    function redrawSigCanvas() {
+      const c = document.getElementById('sigCanvas');
+      if (!sigCtx) return;
+      sigCtx.clearRect(0, 0, c.width / 2, c.height / 2);
+      AppState.sigStrokes.forEach(s => {
+        if (!s.pts.length) return;
+        sigCtx.beginPath();
+        sigCtx.strokeStyle = s.color;
+        sigCtx.lineWidth = s.width;
+        sigCtx.lineCap = 'round';
+        sigCtx.lineJoin = 'round';
+        sigCtx.moveTo(s.pts[0].x, s.pts[0].y);
+        for (let i = 1; i < s.pts.length - 1; i++) {
+          const midX = (s.pts[i].x + s.pts[i + 1].x) / 2;
+          const midY = (s.pts[i].y + s.pts[i + 1].y) / 2;
+          sigCtx.quadraticCurveTo(s.pts[i].x, s.pts[i].y, midX, midY);
+        }
+        const last = s.pts[s.pts.length - 1];
+        sigCtx.lineTo(last.x, last.y);
+        sigCtx.stroke();
+      });
+    }
+    function undoSigStroke() { AppState.sigStrokes.pop(); redrawSigCanvas(); }
+    function clearSigCanvas() { AppState.sigStrokes = []; redrawSigCanvas(); }
+
+    const TYPE_FONTS = ['"Brush Script MT", "Segoe Script", cursive', '"Lucida Handwriting", cursive', '"Snell Roundhand", cursive', 'italic Georgia, serif'];
+    function selectTypeFont(idx) {
+      AppState.sigTypeFontIdx = idx;
+      document.querySelectorAll('.sfont-btn').forEach(b => {
+        b.classList.toggle('border-2', +b.dataset.sfont === idx);
+        b.classList.toggle('border-[#E23C39]', +b.dataset.sfont === idx);
+      });
+    }
+    function renderTypedSigPreview() {
+      const val = document.getElementById('sigTypeInput').value || 'Signature';
+      document.querySelectorAll('.sfont-btn').forEach(b => {
+        b.textContent = val;
+        b.style.color = AppState.sigInkColor;
+      });
+    }
+
+    function processUploadedSig() {
+      const img = AppState.uploadedSigImg;
+      if (!img) return;
+      const c = document.getElementById('sigUploadCanvas');
+      const maxW = 500;
+      const scale = Math.min(1, maxW / img.width);
+      c.width = img.width * scale; c.height = img.height * scale;
+      const ctx = c.getContext('2d');
+      ctx.drawImage(img, 0, 0, c.width, c.height);
+      const imgData = ctx.getImageData(0, 0, c.width, c.height);
+      const d = imgData.data;
+      const thresh = parseInt(document.getElementById('sigThreshold').value, 10);
+      const rgb = hexToRgb(AppState.sigInkColor);
+      for (let i = 0; i < d.length; i += 4) {
+        const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+        if (lum >= thresh) { d[i + 3] = 0; }
+        else { d[i] = rgb.r * 255; d[i + 1] = rgb.g * 255; d[i + 2] = rgb.b * 255; }
+      }
+      ctx.putImageData(imgData, 0, 0);
+    }
+
+    function saveAndUseSignature() {
+      let dataUrl = null;
+      if (AppState.sigModalTab === 'draw') {
+        if (!AppState.sigStrokes.length) return showToast('Please draw your signature first.', 'warn');
+        dataUrl = document.getElementById('sigCanvas').toDataURL('image/png');
+      } else if (AppState.sigModalTab === 'type') {
+        const txt = document.getElementById('sigTypeInput').value.trim();
+        if (!txt) return showToast('Please type a name.', 'warn');
+        const c = document.createElement('canvas'); c.width = 600; c.height = 180;
+        const ctx = c.getContext('2d');
+        ctx.font = `72px ${TYPE_FONTS[AppState.sigTypeFontIdx]}`;
+        ctx.fillStyle = AppState.sigInkColor;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(txt, 300, 95);
+        dataUrl = c.toDataURL('image/png');
+      } else {
+        if (!AppState.uploadedSigImg) return showToast('Please upload a signature image first.', 'warn');
+        dataUrl = document.getElementById('sigUploadCanvas').toDataURL('image/png');
+      }
+
+      AppState.savedSignatures.unshift(dataUrl);
+      AppState.savedSignatures = AppState.savedSignatures.slice(0, 8);
+      localStorage.setItem('docucraft_sigs', JSON.stringify(AppState.savedSignatures));
+      AppState.selectedSignatureDataUrl = dataUrl;
+      closeSigModal();
+      setTool('signature');
+      showToast('Signature saved! Click on the document to place it.', 'success');
+    }
+
+    // ---- LONG IMAGE STITCHER ----
+    function addActiveToLongImg() {
+      if (!AppState.activeDoc) return showToast('No active PDF loaded.', 'warn');
+      AppState.longImgQueue = [{ id: Date.now(), name: AppState.activeDoc.name, type: 'pdf', bytes: AppState.activeDoc.bytes }];
+      renderLongImgQueue();
+      generateLongImagePreview();
+    }
+    function renderLongImgQueue() {
+      const el = document.getElementById('longImgQueueList');
+      el.innerHTML = AppState.longImgQueue.map((item, i) => `
+        <div class="flex items-center justify-between text-xs px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+          <span class="truncate font-medium">${escapeHtml(item.name)}</span>
+          <button onclick="AppState.longImgQueue.splice(${i},1);renderLongImgQueue();generateLongImagePreview()" class="text-slate-400 hover:text-red-500 ml-2">✕</button>
+        </div>
+      `).join('');
+    }
+    async function generateLongImagePreview() {
+      if (!AppState.longImgQueue.length) return;
+      try {
+        setProgress(true, 'Stitching long image...');
+        const scale = parseFloat(document.getElementById('liScale').value);
+        const gap = parseInt(document.getElementById('liGap').value, 10) || 0;
+        const pad = parseInt(document.getElementById('liPadding').value, 10) || 0;
+        const bg = document.getElementById('liBg').value;
+        const showNums = document.getElementById('liPageNums').checked;
+
+        const bitmaps = [];
+        for (const item of AppState.longImgQueue) {
+          if (item.type === 'pdf') {
+            const doc = await pdfjsLib.getDocument({ data: item.bytes.slice() }).promise;
+            for (let p = 1; p <= doc.numPages; p++) {
+              const page = await doc.getPage(p);
+              const vp = page.getViewport({ scale });
+              const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
+              await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+              bitmaps.push(c);
+            }
+          } else {
+            const img = await new Promise(res => { const im = new Image(); im.onload = () => res(im); im.src = item.dataUrl; });
+            bitmaps.push(img);
+          }
+        }
+        if (!bitmaps.length) return;
+        const maxW = Math.max(...bitmaps.map(b => b.width));
+        let totalW = maxW + pad * 2;
+        let totalH = bitmaps.reduce((s, b) => s + b.height, 0) + gap * (bitmaps.length - 1) + pad * 2 + (showNums ? 24 * bitmaps.length : 0);
+
+        // Safety clamp for browser canvas limits
+        const MAX_H = 16000;
+        const safeFactor = totalH > MAX_H ? MAX_H / totalH : 1;
+        const out = document.getElementById('longImageCanvas');
+        out.width = Math.floor(totalW * safeFactor);
+        out.height = Math.floor(totalH * safeFactor);
+        const ctx = out.getContext('2d');
+        ctx.scale(safeFactor, safeFactor);
+        ctx.fillStyle = bg; ctx.fillRect(0, 0, totalW, totalH);
+
+        let curY = pad;
+        bitmaps.forEach((b, idx) => {
+          const dx = pad + (maxW - b.width) / 2;
+          ctx.drawImage(b, dx, curY);
+          curY += b.height;
+          if (showNums) {
+            ctx.fillStyle = '#64748B'; ctx.font = '600 14px Inter, sans-serif'; ctx.textAlign = 'center';
+            ctx.fillText(`Page ${idx + 1} of ${bitmaps.length}`, totalW / 2, curY + 17);
+            curY += 24;
+          }
+          curY += gap;
+        });
+
+        document.getElementById('liMeta').textContent = `Output: ${out.width} × ${out.height} px • ${bitmaps.length} page(s)${safeFactor < 1 ? ' (auto-scaled to stay within canvas limits)' : ''}`;
+      } catch (err) {
+        showToast('Long image error: ' + err.message, 'error');
+      } finally {
+        setProgress(false);
+      }
+    }
+    function downloadLongImage() {
+      const c = document.getElementById('longImageCanvas');
+      if (!c.width) return showToast('Generate a preview first.', 'warn');
+      const mime = document.getElementById('liFormat').value;
+      const ext = mime.split('/')[1];
+      c.toBlob(b => { downloadBlob(b, `LongImage_${Date.now()}.${ext}`); showToast('Long image downloaded!', 'success'); }, mime, 0.92);
+    }
+
+    // ---- MERGE PDFs ----
+    function addActiveToMerge() {
+      if (!AppState.activeDoc) return showToast('No active PDF loaded.', 'warn');
+      AppState.mergeQueue.push({ id: Date.now() + Math.random(), name: AppState.activeDoc.name, bytes: AppState.activeDoc.bytes.slice(), pageCount: AppState.activeDoc.pageCount, range: `1-${AppState.activeDoc.pageCount}` });
+      renderMergeQueue();
+    }
+    function renderMergeQueue() {
+      const el = document.getElementById('mergeQueueList');
+      if (!AppState.mergeQueue.length) {
+        el.innerHTML = '<div class="text-xs text-slate-400 text-center py-8 border border-dashed border-slate-200 dark:border-slate-700 rounded-xl">Add two or more PDFs to merge.</div>';
+        return;
+      }
+      el.innerHTML = AppState.mergeQueue.map((item, i) => `
+        <div class="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs">
+          <div class="w-7 h-7 rounded bg-red-50 text-[#E23C39] font-bold text-[9px] flex items-center justify-center shrink-0">PDF</div>
+          <div class="min-w-0 flex-1">
+            <div class="font-semibold truncate">${escapeHtml(item.name)}</div>
+            <div class="text-[10px] text-slate-500">${item.pageCount} pages</div>
+          </div>
+          <input type="text" value="${escapeHtml(item.range)}" onchange="AppState.mergeQueue[${i}].range=this.value" class="w-16 px-1.5 py-1 rounded border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 text-[11px]" title="Page range e.g. 1-2, 4" />
+          <button onclick="AppState.mergeQueue.splice(${i},1);renderMergeQueue()" class="text-slate-400 hover:text-red-500 px-1">✕</button>
+        </div>
+      `).join('');
+    }
+    function parsePageRange(str, max) {
+      const out = new Set();
+      String(str || `1-${max}`).split(',').forEach(part => {
+        const m = part.trim().match(/^(\d+)(?:-(\d+))?$/);
+        if (!m) return;
+        const a = Math.max(1, parseInt(m[1], 10));
+        const b = Math.min(max, m[2] ? parseInt(m[2], 10) : a);
+        for (let i = a; i <= b; i++) out.add(i - 1);
+      });
+      return [...out].sort((x, y) => x - y);
+    }
+    async function executeMerge(downloadOnly) {
+      if (AppState.mergeQueue.length < 1) return showToast('Add at least one PDF to merge.', 'warn');
+      try {
+        setProgress(true, 'Merging PDFs...');
+        const merged = await PDFLib.PDFDocument.create();
+        for (const item of AppState.mergeQueue) {
+          const src = await PDFLib.PDFDocument.load(item.bytes);
+          const idxs = parsePageRange(item.range, src.getPageCount());
+          const copied = await merged.copyPages(src, idxs);
+          copied.forEach(p => merged.addPage(p));
+        }
+        const bytes = await merged.save();
+        if (downloadOnly) {
+          downloadBlob(new Blob([bytes], { type: 'application/pdf' }), `Merged_${Date.now()}.pdf`);
+          showToast('Merged PDF downloaded!', 'success');
+        } else {
+          await loadPdfBytes(bytes, `Merged_${Date.now()}.pdf`);
+          switchView('studio');
+          showToast('Merged PDF opened in Studio!', 'success');
+        }
+      } catch (err) {
+        showToast('Merge failed: ' + err.message, 'error');
+      } finally {
+        setProgress(false);
+      }
+    }
+
+    // ---- WATERMARK STUDIO ----
+    function setWmPreset(txt) {
+      document.getElementById('wmText').value = txt;
+      updateWatermarkPreview();
+    }
+    function updateWatermarkPreview() {
+      const text = document.getElementById('wmText').value || 'CONFIDENTIAL';
+      const size = parseInt(document.getElementById('wmSize').value, 10);
+      const opacity = parseInt(document.getElementById('wmOpacity').value, 10) / 100;
+      const angle = parseInt(document.getElementById('wmAngle').value, 10);
+      const color = document.getElementById('wmColor').value;
+      const layout = document.getElementById('wmLayout').value;
+      const el = document.getElementById('wmPreviewOverlay');
+      const scaledSize = Math.max(12, size * 0.48);
+
+      if (layout === 'tile') {
+        el.innerHTML = Array(6).fill(0).map(() => `<span style="color:${color};opacity:${opacity};font-size:${scaledSize*0.65}px;transform:rotate(${angle}deg)" class="font-bold whitespace-nowrap m-4">${escapeHtml(text)}</span>`).join('');
+        el.className = 'absolute inset-0 pointer-events-none flex flex-wrap items-center justify-center overflow-hidden';
+      } else if (layout === 'footer') {
+        el.innerHTML = `<span style="color:${color};opacity:${opacity};font-size:${scaledSize*0.5}px" class="font-bold tracking-widest mt-auto mb-2">${escapeHtml(text)}</span>`;
+        el.className = 'absolute inset-0 pointer-events-none flex items-end justify-center';
+      } else {
+        el.innerHTML = `<span style="color:${color};opacity:${opacity};font-size:${scaledSize}px;transform:rotate(${angle}deg)" class="font-bold whitespace-nowrap">${escapeHtml(text)}</span>`;
+        el.className = 'absolute inset-0 pointer-events-none flex items-center justify-center overflow-hidden';
+      }
+    }
+    async function applyWatermark(downloadOnly) {
+      if (!AppState.activeDoc) return showToast('No active PDF loaded.', 'warn');
+      try {
+        setProgress(true, 'Applying watermark...');
+        const text = sanitizeWinAnsi(document.getElementById('wmText').value || 'CONFIDENTIAL');
+        const size = parseInt(document.getElementById('wmSize').value, 10);
+        const opacity = parseInt(document.getElementById('wmOpacity').value, 10) / 100;
+        const angle = parseInt(document.getElementById('wmAngle').value, 10);
+        const c = hexToRgb(document.getElementById('wmColor').value);
+        const layout = document.getElementById('wmLayout').value;
+
+        const pdfDoc = await PDFLib.PDFDocument.load(AppState.activeDoc.bytes);
+        const font = await pdfDoc.embedFont(PDFLib.StandardFonts.HelveticaBold);
+        const color = PDFLib.rgb(c.r, c.g, c.b);
+
+        for (const page of pdfDoc.getPages()) {
+          const { width: w, height: h } = page.getSize();
+          if (layout === 'tile') {
+            for (let gx = 40; gx < w; gx += 190) {
+              for (let gy = 60; gy < h; gy += 170) {
+                page.drawText(text, { x: gx, y: gy, size: size * 0.5, font, color, opacity, rotate: PDFLib.degrees(angle) });
+              }
+            }
+          } else if (layout === 'footer') {
+            const tw = font.widthOfTextAtSize(text, size * 0.35);
+            page.drawText(text, { x: (w - tw) / 2, y: 24, size: size * 0.35, font, color, opacity });
+          } else {
+            const tw = font.widthOfTextAtSize(text, size);
+            page.drawText(text, { x: (w - tw) / 2, y: h / 2, size, font, color, opacity, rotate: PDFLib.degrees(angle) });
+          }
+        }
+        const out = await pdfDoc.save();
+        if (downloadOnly) {
+          downloadBlob(new Blob([out], { type: 'application/pdf' }), `Watermarked_${AppState.activeDoc.name}`);
+          showToast('Watermarked PDF downloaded!', 'success');
+        } else {
+          await loadPdfBytes(out, `Watermarked_${AppState.activeDoc.name}`);
+          showToast('Watermark applied to active PDF!', 'success');
+        }
+      } catch (err) {
+        showToast('Watermark error: ' + err.message, 'error');
+      } finally {
+        setProgress(false);
+      }
+    }
+
+    // ---- EXTRACT TEXT & PDF TO WORD (.DOC) ----
+    async function runTextExtraction() {
+      if (!AppState.pdfJsDoc) return showToast('No active PDF loaded.', 'warn');
+      try {
+        setProgress(true, 'Extracting text from PDF...');
+        let full = '';
+        for (let p = 1; p <= AppState.pdfJsDoc.numPages; p++) {
+          const page = await AppState.pdfJsDoc.getPage(p);
+          const tc = await page.getTextContent();
+          const lines = new Map();
+          tc.items.forEach(item => {
+            const y = Math.round(item.transform[5] / 5) * 5;
+            if (!lines.has(y)) lines.set(y, []);
+            lines.get(y).push(item);
+          });
+          const sortedY = [...lines.keys()].sort((a, b) => b - a);
+          full += `\n=== Page ${p} ===\n\n`;
+          sortedY.forEach(y => {
+            const row = lines.get(y).sort((a, b) => a.transform[4] - b.transform[4]).map(i => i.str).join(' ');
+            full += row + '\n';
+          });
+        }
+        full = full.trim();
+        document.getElementById('extractedTextArea').value = full;
+        const words = full ? full.split(/\s+/).length : 0;
+        document.getElementById('extractTextStats').textContent = `${words} words • ${full.length} chars`;
+        showToast('Text extracted cleanly!', 'success');
+        return full;
+      } finally {
+        setProgress(false);
+      }
+    }
+    function copyExtractedText() {
+      const ta = document.getElementById('extractedTextArea');
+      ta.select(); document.execCommand('copy');
+      showToast('Copied extracted text to clipboard!', 'success');
+    }
+    function downloadExtractedText(ext) {
+      const txt = document.getElementById('extractedTextArea').value || '';
+      if (!txt) return showToast('Extract text first.', 'warn');
+      downloadBlob(new Blob([txt], { type: 'text/plain;charset=utf-8' }), `${AppState.activeDoc?.name.replace(/\.pdf$/i,'') || 'doc'}.${ext}`);
+      showToast(`Downloaded .${ext} file!`, 'success');
+    }
+    async function exportPdfToWord() {
+      const txt = await runTextExtraction();
+      if (!txt) return;
+      const html = `<!DOCTYPE html><html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word'><head><meta charset='utf-8'><title>Export</title></head><body style="font-family:Calibri,Arial,sans-serif;line-height:1.5">${txt.split('\n').map(l => l.startsWith('=== ') ? `<h2>${escapeHtml(l.replace(/===/g,'').trim())}</h2>` : `<p>${escapeHtml(l)}</p>`).join('')}</body></html>`;
+      downloadBlob(new Blob(['\ufeff', html], { type: 'application/msword' }), `${AppState.activeDoc?.name.replace(/\.pdf$/i,'') || 'doc'}.doc`);
+      showToast('Word (.doc) file downloaded!', 'success');
+    }
+
+    // ---- EXTRACT IMAGES (Page Snapshots + JSZip) ----
+    async function renderPagesAsImages() {
+      if (!AppState.pdfJsDoc) return;
+      setProgress(true, 'Rendering high-res page snapshots...');
+      AppState.extractedSnapshots = [];
+      const grid = document.getElementById('extractedImagesGrid');
+      grid.innerHTML = '';
+      for (let p = 1; p <= AppState.pdfJsDoc.numPages; p++) {
+        const page = await AppState.pdfJsDoc.getPage(p);
+        const vp = page.getViewport({ scale: 2 });
+        const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
+        await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+        const dataUrl = c.toDataURL('image/png');
+        AppState.extractedSnapshots.push({ page: p, dataUrl });
+        grid.innerHTML += `
+          <div class="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-2 space-y-2">
+            <img src="${dataUrl}" class="w-full h-44 object-contain bg-white rounded-lg" />
+            <div class="flex items-center justify-between text-xs px-1">
+              <span class="font-semibold">Page ${p}</span>
+              <a href="${dataUrl}" download="Page_${p}.png" class="text-violet-600 dark:text-violet-400 font-semibold hover:underline">PNG</a>
+            </div>
+          </div>`;
+      }
+      setProgress(false);
+      showToast(`Rendered ${AppState.extractedSnapshots.length} page snapshots!`, 'success');
+    }
+    async function downloadAllImagesZip() {
+      if (!AppState.extractedSnapshots.length) await renderPagesAsImages();
+      const zip = new JSZip();
+      AppState.extractedSnapshots.forEach(s => {
+        zip.file(`Page_${s.page}.png`, s.dataUrl.split(',')[1], { base64: true });
+      });
+      const blob = await zip.generateAsync({ type: 'blob' });
+      downloadBlob(blob, `${AppState.activeDoc?.name.replace(/\.pdf$/i,'') || 'pages'}_images.zip`);
+      showToast('ZIP archive downloaded!', 'success');
+    }
+
+    // ---- EXTRACT / MANAGE PAGES ----
+    async function renderManagePagesGrid() {
+      if (!AppState.pdfJsDoc) return;
+      const grid = document.getElementById('managePagesGrid');
+      grid.innerHTML = '';
+      for (let p = 1; p <= AppState.pdfJsDoc.numPages; p++) {
+        const page = await AppState.pdfJsDoc.getPage(p);
+        const vp = page.getViewport({ scale: 0.25 });
+        const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
+        await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+        const checked = AppState.selectedPages.has(p);
+        const card = document.createElement('div');
+        card.className = `rounded-xl border-2 p-2 cursor-pointer transition bg-white dark:bg-slate-800 ${checked ? 'border-violet-600' : 'border-slate-200 dark:border-slate-700'}`;
+        card.onclick = () => {
+          if (AppState.selectedPages.has(p)) AppState.selectedPages.delete(p); else AppState.selectedPages.add(p);
+          renderManagePagesGrid();
+        };
+        card.innerHTML = `<div class="flex items-center justify-between text-xs mb-1.5"><span class="font-bold">Page ${p}</span><input type="checkbox" ${checked ? 'checked' : ''} class="accent-violet-600 pointer-events-none" /></div>`;
+        c.className = 'w-full h-auto rounded border border-slate-100';
+        card.appendChild(c);
+        grid.appendChild(card);
+      }
+    }
+    function selectPagesMode(mode) {
+      const n = AppState.pdfJsDoc?.numPages || 0;
+      AppState.selectedPages.clear();
+      for (let p = 1; p <= n; p++) {
+        if (mode === 'all') AppState.selectedPages.add(p);
+        if (mode === 'odd' && p % 2 === 1) AppState.selectedPages.add(p);
+        if (mode === 'even' && p % 2 === 0) AppState.selectedPages.add(p);
+      }
+      renderManagePagesGrid();
+    }
+    async function extractSelectedPagesPdf() {
+      const sel = [...AppState.selectedPages].sort((a, b) => a - b);
+      if (!sel.length) return showToast('Select at least one page.', 'warn');
+      const src = await PDFLib.PDFDocument.load(AppState.activeDoc.bytes);
+      const out = await PDFLib.PDFDocument.create();
+      const copied = await out.copyPages(src, sel.map(p => p - 1));
+      copied.forEach(p => out.addPage(p));
+      downloadBlob(new Blob([await out.save()], { type: 'application/pdf' }), `Extracted_${AppState.activeDoc.name}`);
+      showToast('Extracted PDF downloaded!', 'success');
+    }
+    async function splitSelectedPagesZip() {
+      const sel = [...AppState.selectedPages].sort((a, b) => a - b);
+      if (!sel.length) return showToast('Select at least one page.', 'warn');
+      const src = await PDFLib.PDFDocument.load(AppState.activeDoc.bytes);
+      const zip = new JSZip();
+      for (const p of sel) {
+        const single = await PDFLib.PDFDocument.create();
+        const [cp] = await single.copyPages(src, [p - 1]);
+        single.addPage(cp);
+        zip.file(`Page_${p}.pdf`, await single.save());
+      }
+      downloadBlob(await zip.generateAsync({ type: 'blob' }), `Split_${AppState.activeDoc.name.replace(/\.pdf$/i,'')}.zip`);
+      showToast('Split PDFs ZIP downloaded!', 'success');
+    }
+
+    // ---- IMAGE TO PDF ----
+    function renderImgToPdfList() {
+      const el = document.getElementById('imgToPdfList');
+      if (!AppState.imgToPdfQueue.length) {
+        el.innerHTML = '<div class="col-span-full text-xs text-slate-400 text-center py-8 border border-dashed border-slate-200 dark:border-slate-700 rounded-xl">Upload images to convert them into a PDF.</div>';
+        return;
+      }
+      el.innerHTML = AppState.imgToPdfQueue.map((im, i) => `
+        <div class="relative rounded-xl border border-slate-200 dark:border-slate-700 p-1.5 bg-slate-50 dark:bg-slate-800">
+          <img src="${im.dataUrl}" class="w-full h-24 object-cover rounded-lg" />
+          <button onclick="AppState.imgToPdfQueue.splice(${i},1);renderImgToPdfList()" class="absolute top-2 right-2 w-5 h-5 rounded-full bg-slate-900/75 text-white text-[10px]">✕</button>
+          <div class="text-[10px] truncate mt-1 px-1">${escapeHtml(im.name)}</div>
+        </div>
+      `).join('');
+    }
+    async function buildImageToPdf(downloadOnly) {
+      if (!AppState.imgToPdfQueue.length) return showToast('Add at least one image first.', 'warn');
+      try {
+        setProgress(true, 'Building PDF from images...');
+        const pdfDoc = await PDFLib.PDFDocument.create();
+        const sizeOpt = document.getElementById('i2pSize').value;
+        const orient = document.getElementById('i2pOrient').value;
+        const margin = parseInt(document.getElementById('i2pMargin').value, 10) || 0;
+
+        for (const item of AppState.imgToPdfQueue) {
+          const bytes = await fetch(item.dataUrl).then(r => r.arrayBuffer());
+          const img = item.type.includes('png') ? await pdfDoc.embedPng(bytes) : await pdfDoc.embedJpg(bytes);
+          let pw = img.width + margin * 2, ph = img.height + margin * 2;
+          if (sizeOpt === 'a4') { pw = orient === 'landscape' ? 841.89 : 595.28; ph = orient === 'landscape' ? 595.28 : 841.89; }
+          if (sizeOpt === 'letter') { pw = orient === 'landscape' ? 792 : 612; ph = orient === 'landscape' ? 612 : 792; }
+          const page = pdfDoc.addPage([pw, ph]);
+          const availW = pw - margin * 2, availH = ph - margin * 2;
+          const sc = Math.min(availW / img.width, availH / img.height);
+          const dw = img.width * sc, dh = img.height * sc;
+          page.drawImage(img, { x: (pw - dw) / 2, y: (ph - dh) / 2, width: dw, height: dh });
+        }
+        const out = await pdfDoc.save();
+        if (downloadOnly) {
+          downloadBlob(new Blob([out], { type: 'application/pdf' }), `Images_${Date.now()}.pdf`);
+          showToast('Image PDF downloaded!', 'success');
+        } else {
+          await loadPdfBytes(out, `Images_${Date.now()}.pdf`);
+          switchView('studio');
+          showToast('Created PDF from images!', 'success');
+        }
+      } catch (err) {
+        showToast('Image→PDF failed: ' + err.message, 'error');
+      } finally {
+        setProgress(false);
+      }
+    }
+
+    // ---- File Input Handlers ----
+    document.getElementById('globalFileInput').addEventListener('change', async (e) => {
+      const files = [...e.target.files];
+      if (!files.length) return;
+      const pdfs = files.filter(f => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'));
+      const imgs = files.filter(f => f.type.startsWith('image/'));
+      if (pdfs.length) {
+        const ab = await pdfs[0].arrayBuffer();
+        await loadPdfBytes(new Uint8Array(ab), pdfs[0].name);
+        switchView('studio');
+        showToast(`Opened ${pdfs[0].name}`, 'success');
+      } else if (imgs.length) {
+        for (const f of imgs) {
+          const dataUrl = await new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(f); });
+          AppState.imgToPdfQueue.push({ name: f.name, type: f.type, dataUrl });
+        }
+        renderImgToPdfList();
+        switchView('tools'); switchToolTab('convert');
+        showToast(`Added ${imgs.length} image(s) to Image→PDF Builder`, 'success');
+      }
+      e.target.value = '';
+    });
+
+    document.getElementById('mergeFileInput').addEventListener('change', async (e) => {
+      for (const f of e.target.files) {
+        const bytes = new Uint8Array(await f.arrayBuffer());
+        const doc = await pdfjsLib.getDocument({ data: bytes.slice() }).promise;
+        AppState.mergeQueue.push({ id: Date.now() + Math.random(), name: f.name, bytes, pageCount: doc.numPages, range: `1-${doc.numPages}` });
+      }
+      renderMergeQueue();
+      e.target.value = '';
+    });
+
+    document.getElementById('imgToPdfInput').addEventListener('change', async (e) => {
+      for (const f of e.target.files) {
+        const dataUrl = await new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(f); });
+        AppState.imgToPdfQueue.push({ name: f.name, type: f.type, dataUrl });
+      }
+      renderImgToPdfList();
+      e.target.value = '';
+    });
+
+    document.getElementById('longImgFileInput').addEventListener('change', async (e) => {
+      for (const f of e.target.files) {
+        if (f.type === 'application/pdf') {
+          AppState.longImgQueue.push({ id: Date.now() + Math.random(), name: f.name, type: 'pdf', bytes: new Uint8Array(await f.arrayBuffer()) });
+        } else {
+          const dataUrl = await new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(f); });
+          AppState.longImgQueue.push({ id: Date.now() + Math.random(), name: f.name, type: 'img', dataUrl });
+        }
+      }
+      renderLongImgQueue();
+      generateLongImagePreview();
+      e.target.value = '';
+    });
+
+    document.getElementById('sigUploadInput').addEventListener('change', (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      const r = new FileReader();
+      r.onload = () => {
+        const img = new Image();
+        img.onload = () => { AppState.uploadedSigImg = img; processUploadedSig(); };
+        img.src = r.result;
+      };
+      r.readAsDataURL(f);
+      e.target.value = '';
+    });
+
+    // ---- Drag & Drop Zone ----
+    const dz = document.getElementById('universalDropZone');
+    ['dragenter','dragover'].forEach(ev => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.add('drop-active'); }));
+    ['dragleave','drop'].forEach(ev => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.remove('drop-active'); }));
+    dz.addEventListener('drop', async (e) => {
+      const files = [...e.dataTransfer.files];
+      if (!files.length) return;
+      const pdf = files.find(f => f.type === 'application/pdf' || f.name.endsWith('.pdf'));
+      if (pdf) {
+        await loadPdfBytes(new Uint8Array(await pdf.arrayBuffer()), pdf.name);
+        switchView('studio');
+        showToast(`Loaded ${pdf.name}`, 'success');
+      }
+    });
+
+    // ---- Keyboard Shortcuts ----
+    window.addEventListener('keydown', (e) => {
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undoAction(); }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); redoAction(); }
+      if ((e.key === 'Delete' || e.key === 'Backspace') && AppState.selectedAnnotationId) {
+        pushHistory();
+        AppState.annotations = AppState.annotations.filter(a => a.id !== AppState.selectedAnnotationId);
+        AppState.selectedAnnotationId = null;
+        renderAnnotations();
+      }
+      if (e.key === 'Escape') {
+        closeSigModal();
+        setTool('select');
+        document.getElementById('sigPickerMenu').classList.add('hidden');
+      }
+    });
+
+    // ---- App Bootstrap ----
+    window.addEventListener('DOMContentLoaded', async () => {
+      initTheme();
+      renderShortcuts();
+      renderTemplates();
+      renderImgToPdfList();
+      switchView('dashboard');
+      // Immediately generate & load Sample_Service_Agreement.pdf
+      const sampleBytes = await buildSamplePdfBytes('agreement');
+      await loadPdfBytes(sampleBytes, 'Sample_Service_Agreement.pdf', true);
+      showToast('Ready! Sample_Service_Agreement.pdf loaded.', 'success');
+    });
+  </script>
+</body>
+</html>

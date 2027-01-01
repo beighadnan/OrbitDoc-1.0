@@ -234,6 +234,18 @@ class OrbitScanViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    fun deleteAllScans() {
+        viewModelScope.launch {
+            repository.deleteAllDocuments()
+            runCatching {
+                appContext.filesDir.listFiles()?.forEach { if (it.name.startsWith("scan_") || it.name.endsWith(".jpg") || it.name.endsWith(".png")) it.delete() }
+                appContext.cacheDir.listFiles()?.forEach { if (it.name.startsWith("scan_") || it.name.startsWith("upload_") || it.name.endsWith(".jpg") || it.name.endsWith(".png")) it.delete() }
+            }
+            _ui.update { it.copy(selectedDocIds = emptySet(), openDocId = null) }
+            toast("Deleted all clicked/scanned images and history")
+        }
+    }
+
     // ---- Preferences ----
     fun setAutoSharpen(enabled: Boolean) {
         viewModelScope.launch { settingsStore.setAutoSharpen(enabled) }

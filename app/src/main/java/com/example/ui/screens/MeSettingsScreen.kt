@@ -63,6 +63,7 @@ fun MeSettingsScreen(
     onSetDefaultTargetKb: (Int) -> Unit,
     onSetWorkerUrl: (String) -> Unit,
     onToggleDarkTheme: (Boolean) -> Unit,
+    onDeleteAllScans: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var workerDraft by remember(prefs.workerUrl) { mutableStateOf(prefs.workerUrl) }
@@ -287,6 +288,37 @@ fun MeSettingsScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    }
+                }
+            }
+        }
+
+        // Data Management / Delete All Scans
+        item {
+            Surface(
+                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Data Management",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                    Text(
+                        text = "Permanently delete all clicked/scanned images, documents, and history stored in the app.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Button(
+                        onClick = onDeleteAllScans,
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("settings_delete_all_scans_button")
+                    ) {
+                        Text("Delete All Clicked Scans & Images", color = MaterialTheme.colorScheme.onError)
                     }
                 }
             }

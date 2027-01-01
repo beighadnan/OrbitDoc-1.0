@@ -42,6 +42,9 @@ interface ScanDao {
     @Query("DELETE FROM scanned_docs WHERE id IN (:ids)")
     suspend fun deleteByIds(ids: List<Long>)
 
+    @Query("DELETE FROM scanned_docs")
+    suspend fun deleteAll()
+
     @Query("SELECT * FROM scanned_docs WHERE id = :id LIMIT 1")
     suspend fun findById(id: Long): ScanEntity?
 }
@@ -87,6 +90,10 @@ class ScanRepository(private val dao: ScanDao) {
                 if (f.exists()) f.delete()
             }
         }
+    }
+
+    suspend fun deleteAllDocuments() {
+        dao.deleteAll()
     }
 
     private fun ScanEntity.toDomain(): SavedDocument {

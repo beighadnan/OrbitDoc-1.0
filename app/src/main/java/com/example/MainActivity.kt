@@ -255,7 +255,8 @@ private fun OrbitScanRoot(
                             onToggleAutoSharpen = vm::setAutoSharpen,
                             onSetDefaultTargetKb = vm::setDefaultTargetKb,
                             onSetWorkerUrl = vm::setWorkerUrl,
-                            onToggleDarkTheme = vm::setDarkTheme
+                            onToggleDarkTheme = vm::setDarkTheme,
+                            onDeleteAllScans = vm::deleteAllScans
                         )
                     }
 
