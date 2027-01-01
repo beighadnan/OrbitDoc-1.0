@@ -4,6 +4,11 @@
 -keep class com.google.mlkit.** { *; }
 -dontwarn com.google.mlkit.**
 
+# PDFBox Android rules
+-dontwarn com.gemalto.jp2.**
+-dontwarn com.tom_roush.pdfbox.**
+-keep class com.tom_roush.pdfbox.** { *; }
+
 # Room generated schema / entity safety
 -keep class * extends androidx.room.RoomDatabase { *; }
 

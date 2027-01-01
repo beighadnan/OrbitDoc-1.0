@@ -92,6 +92,7 @@ private fun OrbitScanRoot(
     val filteredDocs by vm.filteredDocuments.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var proSuiteOpen by remember { mutableStateOf(false) }
+    var pdfEditorOpen by remember { mutableStateOf(false) }
     var showAd by remember { mutableStateOf(true) }
 
     val homeImportLauncher = rememberLauncherForActivityResult(
@@ -115,7 +116,7 @@ private fun OrbitScanRoot(
 
     OrbitScanTheme(darkTheme = ui.prefs.useDarkTheme) {
         val openDoc = ui.openDocId?.let { id -> allDocs.find { it.id == id } }
-        val hasFullscreenOverlay = ui.cameraOpen || ui.editorSession != null || proSuiteOpen
+        val hasFullscreenOverlay = ui.cameraOpen || ui.editorSession != null || proSuiteOpen || pdfEditorOpen
 
         Box(modifier = Modifier.fillMaxSize()) {
             Scaffold(
@@ -197,7 +198,8 @@ private fun OrbitScanRoot(
                             onTrySample = vm::loadSampleScanIntoEditor,
                             onOpenDoc = vm::openDocument,
                             onToggleSelect = vm::toggleSelectDoc,
-                            onDeleteSelected = vm::deleteSelectedDocuments
+                            onDeleteSelected = vm::deleteSelectedDocuments,
+                            onOpenPdfEditor = { pdfEditorOpen = true }
                         )
                         BottomTab.DOCS -> DocsLibraryScreen(
                             docs = filteredDocs,
@@ -318,6 +320,13 @@ private fun OrbitScanRoot(
                     state = proUi,
                     vm = proVm,
                     onBack = { proSuiteOpen = false }
+                )
+            }
+
+            // Fullscreen PDF Editor & Sign Studio Overlay
+            AnimatedVisibility(visible = pdfEditorOpen, enter = fadeIn(), exit = fadeOut()) {
+                com.example.pdfeditor.PdfEditorApp(
+                    onExitApp = { pdfEditorOpen = false }
                 )
             }
 

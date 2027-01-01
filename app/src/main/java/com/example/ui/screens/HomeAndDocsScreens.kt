@@ -110,6 +110,7 @@ fun HomeScreen(
     onOpenDoc: (Long) -> Unit,
     onToggleSelect: (Long) -> Unit,
     onDeleteSelected: () -> Unit,
+    onOpenPdfEditor: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val shortcuts = listOf(
@@ -268,7 +269,7 @@ fun HomeScreen(
                     color = CoralPdf,
                     bg = CoralPdfBg,
                     modifier = Modifier.weight(1f),
-                    onClick = { onOpenTools(ToolsSubTab.OFFICE) }
+                    onClick = onOpenPdfEditor
                 )
                 TopDashboardFolder(
                     title = "Convert File",
@@ -277,7 +278,7 @@ fun HomeScreen(
                     color = RoyalBlue,
                     bg = RoyalBlueBg,
                     modifier = Modifier.weight(1f),
-                    onClick = { onOpenTools(ToolsSubTab.OFFICE) }
+                    onClick = onOpenPdfEditor
                 )
                 TopDashboardFolder(
                     title = "Media Comp",
